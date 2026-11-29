@@ -1,9 +1,4 @@
-## v0.4.2
+## What's New in v0.4.6
 
-### 🇬🇧 What's New
-- **Complete Console Suppression on Windows:** Added `windows_subsystem = "windows"` and enforced `CREATE_NO_WINDOW` across all `std::process::Command` calls so zero terminal windows flash on startup or encoding.
-
----
-
-### 🇸🇦 أبرز التحديثات
-- **إخفاء الطرفية بالكامل على ويندوز:** ضبط واجهة النظام وإخفاء جميع العمليات الخلفية لمنع ظهور أي نافذة سوداء عند تشغيل البرنامج أو أثناء المعالجة.
+- **BT.2020 & HDR10 Presets:** Added BT.2020 (SDR / 10-bit) and HDR10 (BT.2020 PQ) presets with automatic 10-bit depth verification and container color metadata tagging.
+- **Refined Status & Layout:** Aligned conversion progress and error messages cleanly at the end of the action bar with consistent button sizing and full localization.

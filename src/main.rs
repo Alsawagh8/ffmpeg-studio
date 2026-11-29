@@ -663,7 +663,12 @@ fn show_help_dialog(parent: &adw::ApplicationWindow, title: &str, content_text: 
 }
 
 
-fn build_quick_presets_box(vf_entry: &Entry) -> Box {
+fn is_10bit_depth_selected(pix_dd: &DropDown) -> bool {
+    let sel = get_dropdown_text(pix_dd, "").to_lowercase();
+    sel.contains("10-bit") || sel.contains("12-bit")
+}
+
+fn build_quick_presets_box(vf_entry: &Entry, pix_dd: &DropDown) -> Box {
     let container = Box::builder().orientation(Orientation::Vertical).spacing(8).margin_bottom(8).build();
     let res_items = [
         (if is_arabic_system() { "اختر دقة جاهزة..." } else { "Select a resolution preset..." }),
@@ -677,14 +682,31 @@ fn build_quick_presets_box(vf_entry: &Entry) -> Box {
         "720p HD (1280x720) -> scale=1280:720:flags=lanczos",
         "تناسب تلقائي للعرض 1920 -> scale=1920:-2:flags=lanczos",
     ];
-    let color_items = [
-        (if is_arabic_system() { "اختر مساحة ألوان أو تحسين لوني..." } else { "Select a color space or grading preset..." }),
-        "مساحة ألوان قياسية HD (BT.709) -> colorspace=all=bt709:iall=bt601-6-625:fast=1",
-        "تحويل HDR إلى SDR طبيعي -> zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p",
-        "نطاق لوني كامل (Full Range) -> scale=in_range=limited:out_range=full",
-        "زيادة تشبع الألوان والتباين -> eq=contrast=1.08:saturation=1.20:brightness=0.02",
-        "تعميق الأسود (Cinema Look) -> eq=gamma=0.95:contrast=1.12:saturation=1.15",
-    ];
+    let color_items: Vec<&str> = if is_arabic_system() {
+        vec![
+            "اختر مساحة ألوان أو تحسين لوني...",
+            "مساحة ألوان قياسية HD (BT.709) -> colorspace=all=bt709:iall=bt601-6-625:fast=1",
+            "مساحة ألوان 4K UHD (BT.2020) -> colorspace=all=bt2020:iall=bt709:fast=1",
+            "تحويل دقيق إلى BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv",
+            "تحويل إلى HDR10 القياسي (BT.2020 PQ الافتراضي) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100",
+            "تحويل HDR إلى SDR طبيعي -> zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p",
+            "نطاق لوني كامل (Full Range) -> scale=in_range=limited:out_range=full",
+            "زيادة تشبع الألوان والتباين -> eq=contrast=1.08:saturation=1.20:brightness=0.02",
+            "تعميق الأسود (Cinema Look) -> eq=gamma=0.95:contrast=1.12:saturation=1.15",
+        ]
+    } else {
+        vec![
+            "Select a color space or grading preset...",
+            "Standard HD Color Space (BT.709) -> colorspace=all=bt709:iall=bt601-6-625:fast=1",
+            "4K UHD Color Space (BT.2020) -> colorspace=all=bt2020:iall=bt709:fast=1",
+            "Precision BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv",
+            "HDR10 Standard (BT.2020 PQ Default) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100",
+            "HDR to Natural SDR (Tonemap Hable) -> zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p",
+            "Full Color Range (0-255) -> scale=in_range=limited:out_range=full",
+            "Boost Saturation & Contrast -> eq=contrast=1.08:saturation=1.20:brightness=0.02",
+            "Deep Blacks (Cinema Look) -> eq=gamma=0.95:contrast=1.12:saturation=1.15",
+        ]
+    };
     let enhance_items = [
         (if is_arabic_system() { "اختر فلتر تحسين ووضوح..." } else { "Select an enhancement or sharpen filter..." }),
         "زيادة الحدة والوضوح (Sharpen) -> unsharp=5:5:1.0:5:5:0.0",
@@ -702,6 +724,46 @@ fn build_quick_presets_box(vf_entry: &Entry) -> Box {
         dd.set_list_factory(Some(&make_modern_factory()));
         dd.set_hexpand(true);
         let add_btn = Button::with_label((if is_arabic_system() { "➕ تطبيق" } else { "➕ Apply" }));
+        let warn_lbl = Label::new(Some(if is_arabic_system() {
+            "⚠️ يتطلب اختيار عمق الألوان 10-bit من تبويب (الفيديو) لتفعيل HDR10"
+        } else {
+            "⚠️ Requires 10-bit Color Depth in the Video tab to enable HDR10"
+        }));
+        warn_lbl.set_xalign(0.0);
+        warn_lbl.add_css_class("warning");
+        warn_lbl.set_visible(false);
+
+        let update_hdr_state = {
+            let dd_u = dd.clone();
+            let pdd_u = pix_dd.clone();
+            let btn_u = add_btn.clone();
+            let w_u = warn_lbl.clone();
+            move || {
+                let item_str = dd_u
+                    .selected_item()
+                    .and_downcast::<StringObject>()
+                    .map(|o| o.string().to_string())
+                    .unwrap_or_default();
+                let is_hdr_item = item_str.contains("smpte2084");
+                if is_hdr_item {
+                    let ok = is_10bit_depth_selected(&pdd_u);
+                    btn_u.set_sensitive(ok);
+                    dd_u.set_opacity(if ok { 1.0 } else { 0.65 });
+                    w_u.set_visible(!ok);
+                } else {
+                    btn_u.set_sensitive(true);
+                    dd_u.set_opacity(1.0);
+                    w_u.set_visible(false);
+                }
+            }
+        };
+        {
+            let f1 = update_hdr_state.clone();
+            dd.connect_selected_notify(move |_| f1());
+            let f2 = update_hdr_state.clone();
+            pix_dd.connect_selected_notify(move |_| f2());
+            update_hdr_state();
+        }
         let (dd_c, vf_c) = (dd.clone(), vf_entry.clone());
         add_btn.connect_clicked(move |_| {
             if let Some(obj) = dd_c.selected_item().and_downcast::<StringObject>() {
@@ -715,6 +777,7 @@ fn build_quick_presets_box(vf_entry: &Entry) -> Box {
         row.append(&add_btn);
         container.append(&Label::builder().label(title).xalign(0.0).build());
         container.append(&row);
+        container.append(&warn_lbl);
     }
     container
 }
@@ -762,7 +825,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.4.5")
+        .title("FFmpeg Studio v0.4.6")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -1032,7 +1095,7 @@ fn build_ui(app: &adw::Application) {
         }
     });
 
-    filters_box.append(&build_quick_presets_box(&vf_chain_entry));
+    filters_box.append(&build_quick_presets_box(&vf_chain_entry, &pix_dd));
     filters_box.append(&Label::new(Some((if is_arabic_system() { "فلاتر الفيديو المتاحة:" } else { "Available Video Filters:" }))));
     filters_box.append(&vf_row);
     filters_box.append(&vf_chain_entry);
@@ -1097,7 +1160,19 @@ fn build_ui(app: &adw::Application) {
     open_dir_btn.connect_clicked(move |_| { let c = oo.text().trim().to_string(); if !c.is_empty() { open_dir(&c); } else if let Some(ref i) = *so.borrow() { open_dir(i); } });
 
     buttons_row.append(&cancel_btn);
+    for b in [&build_cmd_btn, &convert_btn, &cancel_btn, &open_dir_btn] {
+        b.set_valign(gtk::Align::Center);
+    }
     buttons_row.append(&open_dir_btn);
+    status_label.set_hexpand(true);
+    status_label.set_halign(gtk::Align::End);
+    status_label.set_valign(gtk::Align::Center);
+    status_label.set_wrap(true);
+    status_label.set_max_width_chars(55);
+    status_label.set_lines(2);
+    status_label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    status_label.add_css_class("heading");
+    buttons_row.append(&status_label);
 
     bottom_box.append(&Label::new(Some((if is_arabic_system() { "الأمر النهائي (ينفذ ما هو مكتوب هنا):" } else { "Final Command (executes exact text below):" }))));
     let cmd_row = Box::new(Orientation::Horizontal, 6);
@@ -1124,7 +1199,6 @@ fn build_ui(app: &adw::Application) {
     bottom_box.append(&cmd_row);
     bottom_box.append(&progress_bar);
     bottom_box.append(&buttons_row);
-    bottom_box.append(&status_label);
 
     // --- تجميع الوسائط ---
     let build_args = {
@@ -1199,10 +1273,17 @@ fn build_ui(app: &adw::Application) {
                 let ev = ev_en.text().to_string();
                 let is_hw = is_known_hw_encoder(&vc);
                 let want_10bit = px_d.selected() == 1 || (px_d.selected() == 3 && is_source_10bit(&input));
+                let vf_text = vf_en.text().to_string();
+                let is_hdr10_filter = vf_text.contains("smpte2084");
+                let is_bt2020_filter = vf_text.contains("bt2020");
+
                 if !vc.starts_with("copy") {
                     if is_hw {
                         if want_10bit && !ev.contains("-profile") && (vc.contains("hevc") || vc.contains("265")) {
                             args.extend(["-profile:v".into(), "main10".into()]);
+                        }
+                        if want_10bit && !vc.ends_with("_vaapi") && !ev.contains("-pix_fmt") {
+                            args.extend(["-pix_fmt".into(), "p010le".into()]);
                         }
                     } else if !ev.contains("-pix_fmt") {
                         match px_d.selected() {
@@ -1214,12 +1295,26 @@ fn build_ui(app: &adw::Application) {
                         }
                     }
                 }
-                if is_hw && !ev.contains("-colorspace") && !ev.contains("-color_primaries") {
-                    let ctags = probe_color_tags(&input);
-                    let is_sdr_709 = ctags.iter().any(|x| x == "bt709") && !ctags.iter().any(|x| x.contains("2020") || x.contains("smpte2084") || x.contains("arib"));
-                    args.extend(ctags);
-                    if is_sdr_709 && vc.contains("av1") && !ev.contains("-bsf:v") {
-                        args.extend(["-bsf:v".into(), "av1_metadata=color_primaries=1:transfer_characteristics=1:matrix_coefficients=1".into()]);
+                if !ev.contains("-colorspace") && !ev.contains("-color_primaries") {
+                    if is_hdr10_filter {
+                        args.extend([
+                            "-colorspace".into(), "bt2020nc".into(),
+                            "-color_primaries".into(), "bt2020".into(),
+                            "-color_trc".into(), "smpte2084".into(),
+                        ]);
+                    } else if is_bt2020_filter {
+                        args.extend([
+                            "-colorspace".into(), "bt2020nc".into(),
+                            "-color_primaries".into(), "bt2020".into(),
+                            "-color_trc".into(), "bt2020-10".into(),
+                        ]);
+                    } else if is_hw {
+                        let ctags = probe_color_tags(&input);
+                        let is_sdr_709 = ctags.iter().any(|x| x == "bt709") && !ctags.iter().any(|x| x.contains("2020") || x.contains("smpte2084") || x.contains("arib"));
+                        args.extend(ctags);
+                        if is_sdr_709 && vc.contains("av1") && !ev.contains("-bsf:v") {
+                            args.extend(["-bsf:v".into(), "av1_metadata=color_primaries=1:transfer_characteristics=1:matrix_coefficients=1".into()]);
+                        }
                     }
                 }
                 if !ev.trim().is_empty() {
@@ -1612,10 +1707,11 @@ fn build_ui(app: &adw::Application) {
                             if total_dur > 0.0 && last_ui_tick.elapsed().as_millis() >= 250 {
                                 last_ui_tick = std::time::Instant::now();
                                 let ratio = (cur / total_dur).clamp(0.0, 1.0);
-                                let msg = format!(
-                                    "التقدم: {:.1}% ({:.1}s / {:.1}s)",
-                                    ratio * 100.0, cur, total_dur
-                                );
+                                let msg = if is_arabic_system() {
+                                    format!("التقدم: {:.1}% ({:.1}s / {:.1}s)", ratio * 100.0, cur, total_dur)
+                                } else {
+                                    format!("Progress: {:.1}% ({:.1}s / {:.1}s)", ratio * 100.0, cur, total_dur)
+                                };
                                 let _ = tx.send(ProgressMsg::Progress(ratio, msg));
                             }
                         }
@@ -1639,7 +1735,7 @@ fn build_ui(app: &adw::Application) {
                     let last: Vec<&str> = err_str.lines().rev().take(4).collect();
                     let joined = last.into_iter().rev().collect::<Vec<&str>>().join("
 ");
-                    let _ = tx.send(ProgressMsg::Done(Err(format!("❌ توقف أو خطأ:\n{}", joined))));
+                    let _ = tx.send(ProgressMsg::Done(Err(format!("{}\n{}", if is_arabic_system() { "❌ توقف أو خطأ:" } else { "❌ Stopped or Error:" }, joined))));
                 }
                 _ => {
                     let _ = tx.send(ProgressMsg::Done(Err((if is_arabic_system() { "❌ تعذر إتمام العملية." } else { "❌ Operation failed." }).to_string())));

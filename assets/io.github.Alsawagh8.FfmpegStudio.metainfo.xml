@@ -37,6 +37,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.4.6" date="2026-11-29">
+      <description>
+        <p>Added BT.2020 and HDR10 (PQ) color space presets with automatic 10-bit detection and refined bottom progress bar layout.</p>
+      </description>
+    </release>
     <release version="0.4.5" date="2026-11-29">
       <description>
         <p>Modernized dropdown typography for encoders and filter presets, prioritized hardware GPU encoders at the top of the list, and added parallel capability probing with persistent disk caching for instant startup.</p>

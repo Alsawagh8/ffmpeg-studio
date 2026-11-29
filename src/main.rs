@@ -127,17 +127,78 @@ struct FfmpegCapabilities {
 }
 
 impl FfmpegCapabilities {
+    fn cache_path() -> Option<PathBuf> {
+        let base = std::env::var_os("XDG_CACHE_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))?;
+        let lang = if is_arabic_system() { "ar" } else { "en" };
+        Some(base.join(format!("ffmpeg-studio-caps-{}-v3.cache", lang)))
+    }
+
     fn detect() -> Self {
-        let mut video_encoders = vec!["copy".to_string(), (if is_arabic_system() { "none (بدون فيديو)" } else { "none (No Video)" }).to_string()];
-        let mut audio_encoders = vec!["copy".to_string(), (if is_arabic_system() { "none (بدون صوت)" } else { "none (No Audio)" }).to_string()];
-        let mut formats: Vec<String> = ["mp4","mkv","webm","mov","avi","mp3","m4a","flac","wav","opus","ogg"].iter().map(|x| x.to_string()).collect();
+        let ff_sig = new_std_cmd("ffmpeg")
+            .arg("-version")
+            .output()
+            .ok()
+            .and_then(|o| String::from_utf8_lossy(&o.stdout).lines().next().map(|l| l.trim().to_string()))
+            .unwrap_or_default();
+
+        if let Some(cp) = Self::cache_path() {
+            if let Ok(raw) = std::fs::read_to_string(&cp) {
+                let mut lines = raw.lines();
+                if let Some(sig) = lines.next() {
+                    if !ff_sig.is_empty() && sig == ff_sig {
+                        let parse_vec = |line: Option<&str>| -> Vec<String> {
+                            line.unwrap_or("")
+                                .split('\t')
+                                .filter(|x| !x.is_empty())
+                                .map(|x| x.to_string())
+                                .collect()
+                        };
+                        let ve = parse_vec(lines.next());
+                        let ae = parse_vec(lines.next());
+                        let fm = parse_vec(lines.next());
+                        let vf = parse_vec(lines.next());
+                        let af = parse_vec(lines.next());
+                        if ve.len() > 2 && ae.len() > 2 && !fm.is_empty() && !vf.is_empty() {
+                            return Self {
+                                video_encoders: ve,
+                                audio_encoders: ae,
+                                formats: fm,
+                                video_filters: vf,
+                                audio_filters: af,
+                            };
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut video_encoders = vec![
+            "copy".to_string(),
+            (if is_arabic_system() { "none (بدون فيديو)" } else { "none (No Video)" }).to_string(),
+        ];
+        let mut sw_video_encoders: Vec<String> = Vec::new();
+        let mut audio_encoders = vec![
+            "copy".to_string(),
+            (if is_arabic_system() { "none (بدون صوت)" } else { "none (No Audio)" }).to_string(),
+        ];
+        let mut formats: Vec<String> = ["mp4","mkv","webm","mov","avi","mp3","m4a","flac","wav","opus","ogg"]
+            .iter()
+            .map(|x| x.to_string())
+            .collect();
         let mut video_filters = Vec::new();
         let mut audio_filters = Vec::new();
 
-        if let Ok(output) = new_std_cmd("ffmpeg")
-            .args(["-hide_banner", "-encoders"])
-            .output()
-        {
+        let (enc_out, mux_out, flt_out) = std::thread::scope(|scope| {
+            let h1 = scope.spawn(|| new_std_cmd("ffmpeg").args(["-hide_banner", "-encoders"]).output().ok());
+            let h2 = scope.spawn(|| new_std_cmd("ffmpeg").args(["-hide_banner", "-muxers"]).output().ok());
+            let h3 = scope.spawn(|| new_std_cmd("ffmpeg").args(["-hide_banner", "-filters"]).output().ok());
+            (h1.join().unwrap_or(None), h2.join().unwrap_or(None), h3.join().unwrap_or(None))
+        });
+
+        if let Some(output) = enc_out {
             let stdout = String::from_utf8_lossy(&output.stdout);
             for line in stdout.lines() {
                 let trimmed = line.trim();
@@ -151,7 +212,7 @@ impl FfmpegCapabilities {
                                 video_encoders.push(format_hw_encoder_label(name));
                             }
                         } else {
-                            video_encoders.push(name.to_string());
+                            sw_video_encoders.push(name.to_string());
                         }
                     }
                 } else if trimmed.starts_with('A')
@@ -163,18 +224,20 @@ impl FfmpegCapabilities {
                     }
                 }
             }
+            video_encoders.extend(sw_video_encoders);
         }
 
-        if let Ok(output) = new_std_cmd("ffmpeg")
-            .args(["-hide_banner", "-muxers"])
-            .output()
-        {
+        if let Some(output) = mux_out {
             let stdout = String::from_utf8_lossy(&output.stdout);
             for line in stdout.lines() {
                 let trimmed = line.trim();
                 if trimmed.starts_with("E ") && trimmed.len() > 4 {
                     if let Some(name) = trimmed[3..].split_whitespace().next() {
-                        let raw = name.split(',').next().unwrap_or(name); let primary_ext = if raw == "matroska" { "mkv" } else { raw }; if ["null","hash","framehash","crc","framecrc","uncodedframecrc","ffmetadata","mkvtimestamp_v2","streamhash"].contains(&primary_ext) { continue; }
+                        let raw = name.split(',').next().unwrap_or(name);
+                        let primary_ext = if raw == "matroska" { "mkv" } else { raw };
+                        if ["null","hash","framehash","crc","framecrc","uncodedframecrc","ffmetadata","mkvtimestamp_v2","streamhash"].contains(&primary_ext) {
+                            continue;
+                        }
                         if !formats.contains(&primary_ext.to_string()) {
                             formats.push(primary_ext.to_string());
                         }
@@ -183,11 +246,7 @@ impl FfmpegCapabilities {
             }
         }
 
-        // استخراج الفلاتر بدقة عبر البحث عن رمز الاتجاه -> في العمود الثالث
-        if let Ok(output) = new_std_cmd("ffmpeg")
-            .args(["-hide_banner", "-filters"])
-            .output()
-        {
+        if let Some(output) = flt_out {
             let stdout = String::from_utf8_lossy(&output.stdout);
             for line in stdout.lines() {
                 let parts: Vec<&str> = line.trim().split_whitespace().collect();
@@ -200,6 +259,24 @@ impl FfmpegCapabilities {
                         audio_filters.push(filter_name);
                     }
                 }
+            }
+        }
+
+        if let Some(cp) = Self::cache_path() {
+            if !ff_sig.is_empty() && video_encoders.len() > 2 && !video_filters.is_empty() {
+                if let Some(parent) = cp.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let data = format!(
+                    "{}\n{}\n{}\n{}\n{}\n{}\n",
+                    ff_sig,
+                    video_encoders.join("\t"),
+                    audio_encoders.join("\t"),
+                    formats.join("\t"),
+                    video_filters.join("\t"),
+                    audio_filters.join("\t"),
+                );
+                let _ = std::fs::write(cp, data);
             }
         }
 
@@ -458,6 +535,54 @@ fn main() -> glib::ExitCode {
     app.run()
 }
 
+fn make_modern_factory() -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(|_, list_item| {
+        let item = list_item.downcast_ref::<gtk::ListItem>().unwrap();
+        let vbox = Box::new(Orientation::Vertical, 2);
+        vbox.set_margin_top(4);
+        vbox.set_margin_bottom(4);
+        vbox.set_margin_start(6);
+        vbox.set_margin_end(6);
+
+        let title_lbl = Label::new(None);
+        title_lbl.set_halign(gtk::Align::Start);
+        title_lbl.add_css_class("modern-dd-title");
+
+        let sub_lbl = Label::new(None);
+        sub_lbl.set_halign(gtk::Align::Start);
+        sub_lbl.add_css_class("modern-dd-sub");
+        
+        vbox.append(&title_lbl);
+        vbox.append(&sub_lbl);
+        item.set_child(Some(&vbox));
+    });
+    factory.connect_bind(|_, list_item| {
+        let item = list_item.downcast_ref::<gtk::ListItem>().unwrap();
+        let vbox = item.child().and_downcast::<Box>().unwrap();
+        let title_lbl = vbox.first_child().and_downcast::<Label>().unwrap();
+        let sub_lbl = title_lbl.next_sibling().and_downcast::<Label>().unwrap();
+
+        if let Some(obj) = item.item().and_downcast::<StringObject>() {
+            let text = obj.string();
+            if let Some((left, right)) = text.split_once(" -> ") {
+                title_lbl.set_text(left.trim());
+                sub_lbl.set_text(right.trim());
+                sub_lbl.set_visible(true);
+            } else if let Some((left, right)) = text.split_once(" (") {
+                title_lbl.set_text(left.trim());
+                sub_lbl.set_text(right.trim_end_matches(')').trim());
+                sub_lbl.set_visible(true);
+            } else {
+                title_lbl.set_text(&text);
+                sub_lbl.set_text("");
+                sub_lbl.set_visible(false);
+            }
+        }
+    });
+    factory
+}
+
 fn make_dropdown(items: &[String], searchable: bool) -> DropDown {
     let refs: Vec<&str> = items.iter().map(|s| s.as_str()).collect();
     let list = StringList::new(&refs);
@@ -467,6 +592,7 @@ fn make_dropdown(items: &[String], searchable: bool) -> DropDown {
         "string",
     );
     let dd = DropDown::new(Some(list), Some(expr));
+    dd.set_list_factory(Some(&make_modern_factory()));
     dd.set_enable_search(searchable);
     if searchable {
         dd.set_search_match_mode(StringFilterMatchMode::Substring);
@@ -573,6 +699,7 @@ fn build_quick_presets_box(vf_entry: &Entry) -> Box {
     ] {
         let row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
         let dd = DropDown::new(Some(StringList::new(items)), gtk::Expression::NONE);
+        dd.set_list_factory(Some(&make_modern_factory()));
         dd.set_hexpand(true);
         let add_btn = Button::with_label((if is_arabic_system() { "➕ تطبيق" } else { "➕ Apply" }));
         let (dd_c, vf_c) = (dd.clone(), vf_entry.clone());
@@ -593,6 +720,31 @@ fn build_quick_presets_box(vf_entry: &Entry) -> Box {
 }
 
 fn build_ui(app: &adw::Application) {
+    let provider = gtk::CssProvider::new();
+    provider.load_from_data("
+        .modern-dd-title {
+            font-weight: 700;
+            font-size: 13.5px;
+            letter-spacing: 0.2px;
+        }
+        .modern-dd-sub {
+            font-family: monospace;
+            font-size: 12.5px;
+            font-weight: 500;
+            opacity: 0.96;
+        }
+        popover.menu listview > row, popover listview > row {
+            border-radius: 8px;
+            margin: 2px 6px;
+            padding: 2px 4px;
+        }
+        entry {
+            border-radius: 8px;
+        }
+    ");
+    if let Some(display) = gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(&display, &provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    }
     let is_ar = is_arabic_system();
     gtk::Widget::set_default_direction(if is_ar { gtk::TextDirection::Rtl } else { gtk::TextDirection::Ltr });
     let caps = FfmpegCapabilities::detect();
@@ -610,7 +762,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.4.4")
+        .title("FFmpeg Studio v0.4.5")
         .default_width(780)
         .default_height(600)
         .width_request(360)

@@ -37,7 +37,7 @@
     </screenshot>
   </screenshots>
   <releases>
-    <release version="0.4.6" date="2026-11-29">
+    <release version="0.4.7" date="2026-11-29">
       <description>
         <p>Added BT.2020 and HDR10 (PQ) color space presets with automatic 10-bit detection and refined bottom progress bar layout.</p>
       </description>

@@ -445,7 +445,7 @@ fn extract_video_thumbnails(video_path: &str) -> Vec<PathBuf> {
         let img_path = tmp_dir.join(format!("thumb_{}.jpg", idx));
         let _ = std::fs::remove_file(&img_path);
         let st = new_std_cmd("ffmpeg")
-            .args(["-y", "-ss", &ts, "-i", video_path, "-vframes", "1", "-vf", "scale=480:-2", "-q:v", "4", img_path.to_str().unwrap_or("")])
+            .args(["-y", "-ss", &ts, "-i", video_path, "-threads", "1", "-an", "-sn", "-vframes", "1", "-vf", "scale=480:-2", "-q:v", "4", img_path.to_str().unwrap_or("")])
             .status();
         if st.map(|x| x.success()).unwrap_or(false) && img_path.exists() {
             out_imgs.push(img_path);
@@ -785,6 +785,9 @@ fn build_quick_presets_box(vf_entry: &Entry, pix_dd: &DropDown) -> Box {
 fn build_ui(app: &adw::Application) {
     let provider = gtk::CssProvider::new();
     provider.load_from_data("
+        viewswitcher button image {
+            -gtk-icon-size: 20px;
+        }
         .modern-dd-title {
             font-weight: 700;
             font-size: 13.5px;
@@ -825,7 +828,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.4.6")
+        .title("FFmpeg Studio v0.4.7")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -904,7 +907,7 @@ fn build_ui(app: &adw::Application) {
     split_area.append(&info_scroll);
     split_area.append(&preview_slot);
     general_box.append(&split_area);
-    view_stack.add_titled(&wrap_in_scroll(&general_box), Some("general"), if is_ar { "الملف والصيغة" } else { "File & Format" });
+    view_stack.add_titled_with_icon(&wrap_in_scroll(&general_box), Some("general"), if is_ar { "الملف والصيغة" } else { "File & Format" }, "folder-open-symbolic");
 
     // --- التبويب 2: الفيديو ---
     let video_box = make_tab_box();
@@ -944,7 +947,7 @@ fn build_ui(app: &adw::Application) {
     video_box.append(&pix_dd);
     video_box.append(&Label::new(Some((if is_arabic_system() { "خيارات فيديو مخصصة:" } else { "Custom Video Flags:" }))));
     video_box.append(&extra_v_args);
-    view_stack.add_titled(&wrap_in_scroll(&video_box), Some("video"), (if is_arabic_system() { "الفيديو" } else { "Video" }));
+    view_stack.add_titled_with_icon(&wrap_in_scroll(&video_box), Some("video"), (if is_arabic_system() { "الفيديو" } else { "Video" }), "video-x-generic-symbolic");
 
     // --- التبويب 3: الصوت ---
     let audio_box = make_tab_box();
@@ -967,7 +970,7 @@ fn build_ui(app: &adw::Application) {
     audio_box.append(&sample_rate_entry);
     audio_box.append(&Label::new(Some((if is_arabic_system() { "عدد القنوات (-ac):" } else { "Audio Channels (-ac):" }))));
     audio_box.append(&channels_entry);
-    view_stack.add_titled(&wrap_in_scroll(&audio_box), Some("audio"), (if is_arabic_system() { "الصوت" } else { "Audio" }));
+    view_stack.add_titled_with_icon(&wrap_in_scroll(&audio_box), Some("audio"), (if is_arabic_system() { "الصوت" } else { "Audio" }), "audio-x-generic-symbolic");
 
     let late_refresh: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
     let sub_box = make_tab_box();
@@ -998,7 +1001,7 @@ fn build_ui(app: &adw::Application) {
     let sub_lang = Entry::builder().placeholder_text(if is_ar { "رمز اللغة (ara / eng)" } else { "Language code (ara / eng)" }).build();
     sub_box.append(&hb_bar);
     sub_box.append(&tracks_list_box); sub_box.append(&sub_row); sub_box.append(&sub_en); sub_box.append(&sub_mode); sub_box.append(&sub_size); sub_box.append(&sub_col); sub_box.append(&sub_bg); sub_box.append(&sub_delay); sub_box.append(&sub_lang);
-    view_stack.add_titled(&wrap_in_scroll(&sub_box), Some("subtitles"), if is_ar { "الترجمة" } else { "Subtitles" });
+    view_stack.add_titled_with_icon(&wrap_in_scroll(&sub_box), Some("subtitles"), if is_ar { "الترجمة" } else { "Subtitles" }, "media-view-subtitles-symbolic");
     let scan_tracks_fn: Rc<dyn Fn()> = {
         let (tlb, tcs, sel_f, late_refresh) = (tracks_list_box.clone(), track_checks.clone(), selected_file.clone(), late_refresh.clone());
         Rc::new(move || {
@@ -1104,7 +1107,7 @@ fn build_ui(app: &adw::Application) {
     filters_box.append(&af_chain_entry);
     filters_box.append(&Label::new(Some((if is_arabic_system() { "وسائط إضافية حرة:" } else { "Custom Global Flags:" }))));
     filters_box.append(&extra_global_args);
-    view_stack.add_titled(&wrap_in_scroll(&filters_box), Some("filters"), (if is_arabic_system() { "الفلاتر والأوامر" } else { "Filters & Flags" }));
+    view_stack.add_titled_with_icon(&wrap_in_scroll(&filters_box), Some("filters"), (if is_arabic_system() { "الفلاتر والأوامر" } else { "Filters & Flags" }), "preferences-other-symbolic");
 
     // --- أزرار المساعدة ---
     for (btn, dd, topic) in [
@@ -1232,6 +1235,14 @@ fn build_ui(app: &adw::Application) {
             if cfg!(target_os = "linux") && vc_pre.ends_with("_vaapi") && !eg.contains("-vaapi_device") {
                 args.extend(["-vaapi_device".to_string(), "/dev/dri/renderD128".to_string()]);
             }
+            if vf_en.text().contains("smpte2084") && !eg.contains("-mastering_display") {
+                args.extend([
+                    "-mastering_display".to_string(),
+                    "G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)".to_string(),
+                    "-content_light".to_string(),
+                    "1000,400".to_string(),
+                ]);
+            }
             args.push("-i".to_string());
             args.push(input.clone());
 
@@ -1302,6 +1313,29 @@ fn build_ui(app: &adw::Application) {
                             "-color_primaries".into(), "bt2020".into(),
                             "-color_trc".into(), "smpte2084".into(),
                         ]);
+                        if vc.contains("265") && !is_hw && !ev.contains("-x265-params") {
+                            args.extend([
+                                "-x265-params".into(),
+                                "hdr-opt=1:repeat-headers=1:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400".into(),
+                            ]);
+                        } else if vc.contains("svtav1") && !ev.contains("-svtav1-params") {
+                            args.extend([
+                                "-svtav1-params".into(),
+                                "enable-hdr=1:color-primaries=9:transfer-characteristics=16:matrix-coefficients=9:mastering-display=G(0.265,0.690)B(0.150,0.060)R(0.680,0.320)WP(0.3127,0.3290)L(1000.0,0.0001):content-light=1000,400".into(),
+                            ]);
+                        } else if is_hw && !ev.contains("-bsf:v") {
+                            if vc.contains("hevc") || vc.contains("265") {
+                                args.extend([
+                                    "-bsf:v".into(),
+                                    "hevc_metadata=colour_primaries=9:transfer_characteristics=16:matrix_coefficients=9".into(),
+                                ]);
+                            } else if vc.contains("av1") {
+                                args.extend([
+                                    "-bsf:v".into(),
+                                    "av1_metadata=color_primaries=9:transfer_characteristics=16:matrix_coefficients=9".into(),
+                                ]);
+                            }
+                        }
                     } else if is_bt2020_filter {
                         args.extend([
                             "-colorspace".into(), "bt2020nc".into(),

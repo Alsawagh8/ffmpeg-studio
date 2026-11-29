@@ -10,13 +10,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com">
-    <img src="https://shields.io" alt="Latest Release">
+  <a href="https://://github.comAlsawagh8/ffmpeg-studio/releases/latest">
+    <img src="https://img.shields.io/github/v/release/Alsawagh8/ffmpeg-studio?style=for-the-badge&color=3584e4" alt="Latest Release">
   </a>
-  <a href="https://github.com">
-    <img src="https://shields.io" alt="License">
+  <a href="https://://github.comAlsawagh8/ffmpeg-studio/blob/main/LICENSE">
+    <img src="https://img.shields.io/badge/License-GPL--3.0-green?style=for-the-badge" alt="License">
   </a>
-  <img src="https://shields.io" alt="Platform">
+  <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-blueviolet?style=for-the-badge" alt="Platform">
 </p>
 
 <p align="center">
@@ -39,7 +39,7 @@
 
 ## 📦 Download & Install
 
-Grab prebuilt packages for **Windows** and **Linux** from the [**Releases Page**](https://github.com):
+Grab prebuilt packages for **Windows** and **Linux** from the [**Releases Page**](https://://github.comAlsawagh8/ffmpeg-studio/releases/latest):
 
 | Platform | Package | Notes |
 | :--- | :--- | :--- |

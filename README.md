@@ -55,7 +55,7 @@ Grab prebuilt packages for **Windows** and **Linux** from the [**Releases Page**
 ```bash
 sudo pacman -S --needed rustup base-devel pkgconf gtk4 libadwaita ffmpeg
 rustup default stable
-git clone https://github.com
+git clone https://github.com/Alsawagh8/ffmpeg-studio
 cd ffmpeg-studio
 cargo build --release
 ./target/release/ffmpeg-gui
@@ -64,7 +64,7 @@ cargo build --release
 ### Ubuntu / Debian
 ```bash
 sudo apt install cargo pkg-config libgtk-4-dev libadwaita-1-dev ffmpeg
-git clone https://github.com
+git clone https://github.com/Alsawagh8/ffmpeg-studio
 cd ffmpeg-studio
 cargo build --release
 ```
@@ -72,7 +72,7 @@ cargo build --release
 ### Fedora
 ```bash
 sudo dnf install cargo pkgconf gtk4-devel libadwaita-devel ffmpeg
-git clone https://github.com
+git clone https://github.com/Alsawagh8/ffmpeg-studio
 cd ffmpeg-studio
 cargo build --release
 ```

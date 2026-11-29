@@ -1,73 +1,62 @@
 <p align="center">
-  <img src="assets/ffmpeg-studio.svg" width="110" alt="FFmpeg Studio Logo">
+  <img src="assets/ffmpeg-studio.svg" width="100" alt="FFmpeg Studio Logo">
 </p>
 
-<div dir="rtl">
+<h1 align="center">🎬 FFmpeg Studio</h1>
 
-# 🎬 FFmpeg Studio (واجهة رسومية أصيلة لـ FFmpeg على Wayland)
+<p align="center">
+  <strong>Complete cross-platform desktop GUI for FFmpeg built with Rust and GTK4/Libadwaita</strong><br>
+  Exposing FFmpeg's full encoders, filters, and CLI flags visually with live command preview, <code>ffprobe</code> media inspection, video thumbnails, and custom output paths.
+</p>
 
-واجهة رسومية سريعة، خفيفة، وأصيلة لبيئة **Wayland** لأداة **FFmpeg**، مبنية بالكامل بلغة **Rust** ومكتبتي **GTK4** و **Libadwaita**. مصممة خصيصاً لنظام **Arch Linux** وتوزيعات لينكس الحديثة.
+<p align="center">
+  <a href="https://github.com">
+    <img src="https://shields.io" alt="Latest Release">
+  </a>
+  <a href="https://github.com">
+    <img src="https://shields.io" alt="License">
+  </a>
+  <img src="https://shields.io" alt="Platform">
+</p>
 
----
-
-## ✨ المميزات الرئيسية
-
-- **⚡ أداء فائق وسرعة استجابة:** مبنية بلغة Rust كملف تنفيذي أصيل باستهلاك ضئيل جداً للذاكرة وإقلاع فوري.
-- **🖥️ دعم أصيل لـ Wayland:** تعمل مباشرة على Wayland دون الحاجة لطبقة التوافق XWayland.
-- **🔍 قراءة ديناميكية شاملة:** تستخرج تلقائياً جميع ترميزات الفيديو والصوت، الصيغ والامتدادات، والفلاتر المثبتة فعلياً في `ffmpeg` على جهازك.
-- **🎛️ تكيّف ذكي لخيارات الضغط (Smart Presets):** تغيّر قائمة سرعة الضغط تلقائياً حسب الترميز المختار (مثل الأرقام `0–13` لـ `libsvtav1`، و `p1–p7` لكروت `nvenc`، و `ultrafast–veryslow` لـ `x264/x265`).
-- **🎨 قوائم جاهزة للفلاتر الشائعة:** اختصارات سريعة لتغيير ورفع الدقة (**Lanczos**)، مساحات الألوان (**BT.709** وتحويل **HDR إلى SDR**)، وفلاتر زيادة الحدة وإزالة التشويش.
-- **ℹ️ توثيق مدمج لكل خيار:** أزرار مساعدة فورية تعرض كل الوسائط والمعاملات الخاصة بأي ترميز أو صيغة أو فلتر من `ffmpeg -h` داخل التطبيق.
-- **📊 شريط تقدم حي ومعاينة مباشرة:** حساب دقيق لنسبة التقدم عبر `ffprobe`، دعم السحب والإفلات (Drag & Drop)، زر إيقاف فوري، وإمكانية تعديل أمر `ffmpeg` يدوياً قبل التشغيل.
-
----
-
-## 🛠️ طريقة التثبيت على Arch Linux
-
-تثبيت الحزم المطلوبة:
-```bash
-sudo pacman -S --needed rustup base-devel pkgconf gtk4 libadwaita ffmpeg
-rustup default stable
-```
-
-تحميل المشروع وبناء النسخة النهائية السريعة:
-```bash
-git clone https://github.com
-cd ffmpeg-studio
-cargo build --release
-```
-
-تشغيل البرنامج:
-```bash
-./target/release/ffmpeg-gui
-```
-
-</div>
+<p align="center">
+  <img src="assets/screenshot.png" width="820" alt="FFmpeg Studio Screenshot">
+</p>
 
 ---
 
-# 🎬 FFmpeg Studio (Native Wayland GUI)
+## ✨ Key Highlights
 
-A fast, lightweight, and native **Wayland** graphical user interface for **FFmpeg**, written in **Rust** using **GTK4** and **Libadwaita**. Designed primarily for **Arch Linux** and modern Linux desktops.
+- **🎛️ Full FFmpeg Power, Visually Exposed:** Dynamically probes your local `ffmpeg` installation in parallel (with persistent disk caching for instant startup) to surface all available video/audio encoders, muxers/formats, and filters.
+- **⚡ Hardware Acceleration Auto-Detection:** Automatically tests and prioritizes working GPU encoders (`VAAPI`, `AMF`, `NVENC`, `QuickSync`, `VideoToolbox`) right at the top of the list.
+- **🖥️ Live Editable CLI Preview:** Every option updates the exact `ffmpeg` command in real time—inspect, copy, or manually tweak any flag before running.
+- **🔍 Built-in `ffprobe` Inspection & Thumbnails:** Instantly view stream codecs, resolution, frame rate, color metadata, duration, and generated video preview thumbnails upon selecting or dropping a file.
+- **🎨 Smart Presets & Color Workflows:** Context-aware encoder presets (`0–13` for `libsvtav1`, `p1–p7` for `nvenc`, `ultrafast–veryslow` for `x264/x265`) plus quick presets for `zscale` upscaling, `BT.709`, `BT.2020`, and `HDR10 (PQ)` with automatic 10-bit validation.
+- **💬 Subtitle & Custom Output Control:** Inspect/select internal subtitle tracks, burn in or mux external `.ass`/`.srt` subtitles, and customize output paths or automatic naming (`Name(1).ext`).
+- **📖 Integrated CLI Help (`ffmpeg -h`):** Inspect the exact supported flags and parameters for any encoder, muxer, or filter right inside the app.
 
-## ✨ Features
+---
 
-- **⚡ Native Performance:** Built in Rust with minimal RAM usage and instant startup.
-- **🖥️ Native Wayland Support:** Powered by GTK4 & Libadwaita (no XWayland required).
-- **🔍 Dynamic Capability Detection:** Automatically reads all installed video/audio encoders, muxers/formats, and filters directly from your system's `ffmpeg`.
-- **🎛️ Smart Preset Adaptation:** Automatically switches preset options based on the selected encoder (`0–13` for `libsvtav1`, `p1–p7` for `nvenc`, `ultrafast–veryslow` for `x264/x265`).
-- **🎨 Quick Filter Presets:** Built-in quick selectors for **Resolution/Upscaling (Lanczos)**, **Color Spaces (BT.709, HDR-to-SDR)**, and **Enhancement (Sharpen, Denoise)**.
-- **ℹ️ Built-in Documentation:** Inspect exact flags and options for any codec, format, or filter (`ffmpeg -h`) directly inside the app.
-- **📊 Real-Time Progress & Live Command:** Live progress bar via `ffprobe` + `-progress pipe:1`, drag-and-drop support, instant cancel button, and editable live command preview.
+## 📦 Download & Install
 
-## 🛠️ Installation
+Grab prebuilt packages for **Windows** and **Linux** from the [**Releases Page**](https://github.com):
+
+| Platform | Package | Notes |
+| :--- | :--- | :--- |
+| **Windows (x64)** | `FFmpeg-Studio-Setup.exe` / `Portable.zip` | Bundled with FFmpeg & GTK4 runtime |
+| **Linux (Universal)** | `.flatpak` | Self-contained bundle with FFmpeg included |
+| **Linux (Portable)** | `.AppImage` | `chmod +x FFmpeg_Studio-*.AppImage && ./FFmpeg_Studio-*.AppImage` |
+
+---
+
+## 🛠️ Build from Source
 
 ### Arch Linux
 ```bash
 sudo pacman -S --needed rustup base-devel pkgconf gtk4 libadwaita ffmpeg
 rustup default stable
 git clone https://github.com
-cd ffmpeg-studio
+cd ffmpeg-gui
 cargo build --release
 ./target/release/ffmpeg-gui
 ```
@@ -76,7 +65,7 @@ cargo build --release
 ```bash
 sudo apt install cargo pkg-config libgtk-4-dev libadwaita-1-dev ffmpeg
 git clone https://github.com
-cd ffmpeg-studio
+cd ffmpeg-gui
 cargo build --release
 ```
 
@@ -84,22 +73,33 @@ cargo build --release
 ```bash
 sudo dnf install cargo pkgconf gtk4-devel libadwaita-devel ffmpeg
 git clone https://github.com
-cd ffmpeg-studio
+cd ffmpeg-gui
 cargo build --release
 ```
 
-## 📄 License
-MIT License
 ---
 
 <div dir="rtl">
 
-## 🤝 شكر وتنويه (Credits & Acknowledgments)
+## 🎬 نظرة عامة باللغة العربية
 
-تم تطوير وبناء هذا المشروع بتعاون مشترك وبمساعدة **الذكاء الاصطناعي (AI-Assisted Development)** في كتابة الكود البرمجي بلغة Rust وتصميم واجهة GTK4/Libadwaita، مع الاختبار والتوجيه والتعديل اليدوي على نظام Arch Linux و Wayland.
+**FFmpeg Studio** هي واجهة رسومية شاملة وسريعة لأداة **FFmpeg** نفسها، مبنية بلغة **Rust** ومكتبتي **GTK4** و **Libadwaita** لتعمل بأداء أصيل على **Linux** و **Windows**. تضع بين يديك كل ترميزات وصيغ وفلاتر ووسائط FFmpeg الحقيقية كخيارات مرئية بالضغط، مع معاينة حية وقابلة للتعديل للأمر النهائي، وفحص `ffprobe` مع صور معاينة الفيديو، وتسريع كروت الشاشة تلقائياً، وإدارة مسارات الترجمة، وتخصيص مسار الإخراج.
+
+### ✨ أبرز المميزات
+- **واجهة كاملة لـ FFmpeg نفسه:** قراءة ديناميكية متوازية (مع تخزين مؤقت للإقلاع الفوري) لجميع الترميزات والصيغ والفلاتر المثبتة في `ffmpeg`.
+- **اكتشاف تلقائي لتسريع كرت الشاشة:** فحص وترتيب ترميزات العتاد العاملة (`VAAPI`, `AMF`, `NVENC`, `QuickSync`) في أعلى القائمة تلقائياً.
+- **معاينة حية للأمر النهائي (`Final Command`):** عرض أمر `ffmpeg` الدقيق لحظة بلحظة مع إمكانية نسخه أو تعديله يدوياً قبل التنفيذ.
+- **فحص `ffprobe` وصور معاينة الفيديو:** عرض تفاصيل الصوت والصورة والترجمات والمدة مع لقطات مصغرة للمعاينة فور اختيار الملف أو سحبه وإفلاته.
+- **تخصيص مسار الإخراج والترجمات:** اختيار مسار الحفظ يدوياً أو التسمية التلقائية، وإدارة مسارات الترجمة الداخلية والخارجية، وقوالب `zscale` و `BT.2020` و `HDR10`.
 
 </div>
 
+---
+
 ## 🤝 Credits & Acknowledgments
 
-This project was built through **AI-assisted development**, utilizing Artificial Intelligence for writing the Rust codebase and structuring the GTK4/Libadwaita interface, combined with human direction, testing, and refinement on Arch Linux and Wayland.
+This project was developed through **AI-assisted engineering**, combining Artificial Intelligence for Rust and GTK4/Libadwaita implementation with human direction, architecture, and real-world testing across Linux and Windows.
+
+## 📄 License
+
+Distributed under the **MIT License**.

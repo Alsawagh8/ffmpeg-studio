@@ -639,22 +639,36 @@ fn make_tab_box() -> Box {
 }
 
 fn show_help_dialog(parent: &adw::ApplicationWindow, title: &str, content_text: &str) {
+    let provider = gtk::CssProvider::new();
+    provider.load_from_data(
+        "window.help-dialog { background-color: #181825; color: #f8f8f2; }          textview.help-text, textview.help-text text { background-color: #181825; color: #f8f8f2; font-size: 16px; line-height: 1.4; }"
+    );
+    if let Some(display) = gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+
     let dialog = adw::Window::builder()
         .title(title)
         .transient_for(parent)
         .modal(true)
-        .default_width(680)
-        .default_height(500)
+        .default_width(820)
+        .default_height(600)
+        .css_classes(["help-dialog"])
         .build();
 
     let header = adw::HeaderBar::new();
     let text_view = TextView::builder()
         .editable(false)
         .monospace(true)
-        .left_margin(12)
-        .right_margin(12)
-        .top_margin(12)
-        .bottom_margin(12)
+        .left_margin(14)
+        .right_margin(14)
+        .top_margin(14)
+        .bottom_margin(14)
+        .css_classes(["help-text"])
         .build();
     text_view.buffer().set_text(content_text);
 
@@ -1141,9 +1155,10 @@ fn build_ui(app: &adw::Application) {
         let dd_c = dd.clone();
         btn.connect_clicked(move |_| {
             if let Some(win) = win_w.upgrade() {
-                let name = get_dropdown_text(&dd_c, "");
-                let help_txt = get_ffmpeg_help(topic, &name);
-                show_help_dialog(&win, &format!("{}: {}", if is_ar { "خيارات" } else { "Options" }, name), &help_txt);
+                let raw_name = get_dropdown_text(&dd_c, "");
+                let clean_name = raw_name.split(" (").next().unwrap_or(&raw_name).trim().to_string();
+                let help_txt = get_ffmpeg_help(topic, &clean_name);
+                show_help_dialog(&win, &format!("{}: {}", if is_ar { "خيارات" } else { "Options" }, clean_name), &help_txt);
             }
         });
     }

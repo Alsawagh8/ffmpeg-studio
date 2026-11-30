@@ -1829,6 +1829,23 @@ fn build_ui(app: &adw::Application) {
             .as_ref()
             .map(|p| get_media_duration(p))
             .unwrap_or(0.0);
+        let src_fps: f64 = sel_r
+            .borrow()
+            .as_ref()
+            .and_then(|p| {
+                new_std_cmd("ffprobe")
+                    .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate", "-of", "default=noprint_wrappers=1:nokey=1", p])
+                    .output()
+                    .ok()
+            })
+            .and_then(|o| {
+                let txt = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                let (n, d) = txt.split_once('/')?;
+                let nf: f64 = n.parse().ok()?;
+                let df: f64 = d.parse().ok()?;
+                if df > 0.0 && nf > 0.0 { Some(nf / df) } else { None }
+            })
+            .unwrap_or(24.0);
 
         p_bar_r.set_fraction(0.0);
         st_lbl_r.set_text((if is_arabic_system() { "⏳ جاري المعالجة..." } else { "⏳ Processing..." }));
@@ -1874,27 +1891,43 @@ fn build_ui(app: &adw::Application) {
 
             let mut last_ui_tick = std::time::Instant::now() - std::time::Duration::from_secs(1);
             let mut cur_speed = String::new();
+            let mut cur_frame: u64 = 0;
+            let mut last_valid_time: f64 = 0.0;
             if let Some(out) = stdout {
                 for line in BufReader::new(out).lines().map_while(Result::ok) {
-                    if let Some(sp) = line.strip_prefix("speed=") {
+                    if let Some(fr_str) = line.strip_prefix("frame=") {
+                        if let Ok(fr) = fr_str.trim().parse::<u64>() {
+                            cur_frame = fr;
+                        }
+                    } else if let Some(sp) = line.strip_prefix("speed=") {
                         let sp_t = sp.trim();
                         if !sp_t.is_empty() && sp_t != "N/A" {
                             cur_speed = sp_t.to_string();
                         }
                     }
-                    let mut cur_opt: Option<f64> = None;
                     if let Some(us_str) = line.strip_prefix("out_time_us=").or_else(|| line.strip_prefix("out_time_ms=")) {
                         if let Ok(us) = us_str.trim().parse::<f64>() {
-                            if us >= 0.0 {
-                                cur_opt = Some(us / 1_000_000.0);
+                            if us > 0.0 {
+                                last_valid_time = us / 1_000_000.0;
                             }
                         }
                     } else if let Some(t_str) = line.strip_prefix("out_time=") {
                         let parts: Vec<&str> = t_str.trim().split(':').collect();
                         if parts.len() == 3 {
                             if let (Ok(h), Ok(m), Ok(sec)) = (parts[0].parse::<f64>(), parts[1].parse::<f64>(), parts[2].parse::<f64>()) {
-                                cur_opt = Some(h * 3600.0 + m * 60.0 + sec);
+                                let t_val = h * 3600.0 + m * 60.0 + sec;
+                                if t_val > 0.0 {
+                                    last_valid_time = t_val;
+                                }
                             }
+                        }
+                    }
+                    let mut cur_opt: Option<f64> = None;
+                    if line.starts_with("progress=") || line.starts_with("out_time") {
+                        if last_valid_time > 0.0 {
+                            cur_opt = Some(last_valid_time);
+                        } else if cur_frame > 0 && src_fps > 0.0 {
+                            cur_opt = Some((cur_frame as f64) / src_fps);
                         }
                     }
                     if let Some(cur) = cur_opt {

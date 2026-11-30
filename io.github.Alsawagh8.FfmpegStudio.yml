@@ -19,8 +19,8 @@ modules:
       - install -Dm755 bin/ffprobe /app/bin/ffprobe
     sources:
       - type: archive
-        url: https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz
-        sha256: ecb39b6d8ca4d5abca4726c916a8d69b91b80f0031c2b36915c5f0f7dd6c13a7
+        url: https://ffmpeg.org
+        sha256: 733984395e0dbbe5c046abda2dc49a5544e7e0e1e2d8b1c5f98b6f93d8622b36
 
   - name: ffmpeg-studio
     buildsystem: simple
@@ -36,6 +36,8 @@ modules:
       - install -Dm644 assets/io.github.Alsawagh8.FfmpegStudio.desktop /app/share/applications/io.github.Alsawagh8.FfmpegStudio.desktop
       - install -Dm644 assets/io.github.Alsawagh8.FfmpegStudio.metainfo.xml /app/share/metainfo/io.github.Alsawagh8.FfmpegStudio.metainfo.xml
     sources:
-      - type: dir
-        path: .
-      - flathub/cargo-sources.json
+      - type: git
+        url: https://://github.comAlsawagh8/ffmpeg-studio.git
+        tag: v0.4.7
+        commit: 
+      - cargo-sources.json

@@ -1,0 +1,16 @@
+pkgbase = ffmpeg-studio
+	pkgdesc = Modern, fast native GUI for FFmpeg built with Rust, GTK4 & Libadwaita
+	pkgver = 0.4.7
+	pkgrel = 1
+	url = https://github.com/Alsawagh8/ffmpeg-studio
+	arch = x86_64
+	license = GPL-3.0-or-later
+	makedepends = cargo
+	makedepends = git
+	depends = gtk4
+	depends = libadwaita
+	depends = ffmpeg
+	source = ffmpeg-studio-0.4.7.tar.gz::https://github.com/Alsawagh8/ffmpeg-studio/archive/refs/tags/v0.4.7.tar.gz
+	sha256sums = 7cead23bb06d9d37330d2f13dd1045ed5a5d5031e6a6ccc84aa4008e8470b2a8
+
+pkgname = ffmpeg-studio

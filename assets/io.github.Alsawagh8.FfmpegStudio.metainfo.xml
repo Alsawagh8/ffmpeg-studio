@@ -10,51 +10,34 @@
   <developer id="io.github.alsawagh8.dev">
     <name>Alsawagh8</name>
   </developer>
-  <url type="homepage">https://github.com</url>
-  <url type="bugtracker">https://github.com/issues</url>
+  <url type="homepage">https://github.com/Alsawagh8/ffmpeg-studio</url>
+  <url type="bugtracker">https://github.com/Alsawagh8/ffmpeg-studio/issues</url>
   <launchable type="desktop-id">io.github.Alsawagh8.FfmpegStudio.desktop</launchable>
   <description>
     <p>
-      FFmpeg Studio is a lightweight, native desktop interface for FFmpeg written in Rust with GTK4 and Libadwaita. It provides instant media inspection, automatic GPU encoder detection (NVENC, AMF, QSV, VA-API), MKV/MP4 subtitle and font muxing, and built-in zscale upscaling presets while keeping the full FFmpeg command editable.
+      FFmpeg Studio is a lightweight, native desktop interface for FFmpeg written in Rust with GTK4 and Libadwaita. It provides instant media inspection, automatic GPU encoder detection (NVENC, AMF, QSV, VA-API), MKV/MP4 subtitle and font muxing, and built-in zscale upscaling and HDR10 presets while keeping the full FFmpeg command editable.
     </p>
   </description>
   <screenshots>
     <screenshot type="default">
-      <caption>Main media inspection and 2x2 preview grid</caption>
-      <image>https://githubusercontent.com</image>
-    </screenshot>
-    <screenshot>
-      <caption>Video codec and GPU acceleration settings</caption>
-      <image>https://githubusercontent.com</image>
-    </screenshot>
-    <screenshot>
-      <caption>Subtitle track selection and burn-in options</caption>
-      <image>https://githubusercontent.com</image>
-    </screenshot>
-    <screenshot>
-      <caption>Built-in zscale upscaling and color presets</caption>
-      <image>https://githubusercontent.com</image>
+      <caption>Main media inspection, 2x2 preview grid, and live FFmpeg command preview</caption>
+      <image>https://://githubusercontent.comAlsawagh8/ffmpeg-studio/main/assets/screenshot.png</image>
     </screenshot>
   </screenshots>
   <releases>
-    <release version="0.4.7" date="2026-11-29">
+    <release version="0.4.7" date="2026-11-30">
+      <description>
+        <p>Added symbolic tab icons, eliminated file-load UI freeze with fast thumbnail previews, and injected full SMPTE ST 2086 HDR10 mastering metadata across both GPU and CPU encoders.</p>
+      </description>
+    </release>
+    <release version="0.4.6" date="2026-11-29">
       <description>
         <p>Added BT.2020 and HDR10 (PQ) color space presets with automatic 10-bit detection and refined bottom progress bar layout.</p>
       </description>
     </release>
     <release version="0.4.5" date="2026-11-29">
       <description>
-        <p>Modernized dropdown typography for encoders and filter presets, prioritized hardware GPU encoders at the top of the list, and added parallel capability probing with persistent disk caching for instant startup.</p>
-      </description>
-    </release>
-    <release version="0.4.4" date="2026-11-28">
-      <description>
-        <p>Added one-click FFmpeg command copy button, unified official Flatpak App ID, and bundled static FFmpeg/FFprobe binaries for reliable Flatpak media inspection and thumbnail previews.</p>
-      </description>
-    </release>
-    <release version="0.4.3" date="2026-11-28">
-      <description>
-        <p>Added zscale 4K/2K/1080p presets, automatic GPU encoder detection, 10-bit source depth preservation, internal subtitle burn-in support, and BT.709 color metadata preservation.</p>
+        <p>Modernized dropdown typography for encoders and filter presets, prioritized hardware GPU encoders at the top of the list, and added parallel capability probing with persistent disk caching.</p>
       </description>
     </release>
   </releases>

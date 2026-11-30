@@ -539,6 +539,7 @@ enum ProgressMsg {
 }
 
 fn main() -> glib::ExitCode {
+    unsafe { std::env::set_var("LC_NUMERIC", "C"); }
     let app = adw::Application::builder().application_id(APP_ID).build();
     app.connect_activate(build_ui);
     app.run()
@@ -861,23 +862,33 @@ fn build_ui(app: &adw::Application) {
         .placeholder_text((if is_arabic_system() { "اسم الملف الناتج (اتركه فارغاً ليصبح الاسم(1).ext تلقائياً)" } else { "Output file path (leave empty for auto Name(1).ext)" }))
         .build();
 
+    let dir_rt = if is_arabic_system() { gtk::TextDirection::Rtl } else { gtk::TextDirection::Ltr };
     let media_info_label = Label::new(Some((if is_arabic_system() { "معلومات الملف ستظهر هنا..." } else { "Media information will appear here..." })));
-    media_info_label.set_wrap(true);
+    media_info_label.set_direction(dir_rt);
+    media_info_label.set_wrap(false);
+    media_info_label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    media_info_label.set_hexpand(true);
+    media_info_label.set_halign(gtk::Align::Fill);
     media_info_label.set_xalign(0.0);
-    media_info_label.set_xalign(0.0);
+    media_info_label.set_justify(gtk::Justification::Left);
     media_info_label.set_yalign(0.0);
     media_info_label.set_selectable(true);
     media_info_label.set_margin_top(12);
     media_info_label.set_margin_bottom(12);
-    media_info_label.set_margin_start(14);
-    media_info_label.set_margin_end(14);
+    media_info_label.set_margin_start(12);
+    media_info_label.set_margin_end(12);
+
     let info_scroll = ScrolledWindow::builder()
-        .min_content_height(210)
-        .vexpand(true)
+        .min_content_height(240)
+        .max_content_height(240)
+        .propagate_natural_height(false)
+        .vexpand(false)
         .hexpand(true)
         .css_classes(["card"])
         .child(&media_info_label)
         .build();
+    info_scroll.set_direction(gtk::TextDirection::Ltr);
+    info_scroll.set_size_request(-1, 240);
 
     general_box.append(&select_btn);
     general_box.append(&file_label);
@@ -893,18 +904,18 @@ fn build_ui(app: &adw::Application) {
         .hexpand(true)
         .homogeneous(false)
         .build();
-    info_scroll.set_hscrollbar_policy(gtk::PolicyType::Never);
-    info_scroll.set_size_request(360, -1);
+    info_scroll.set_size_request(310, -1);
     media_info_label.set_wrap(true);
     media_info_label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
 
     let preview_slot = Box::builder()
         .orientation(Orientation::Vertical)
         .spacing(8)
-        .vexpand(true)
+        .vexpand(false)
         .hexpand(true)
         .css_classes(["card"])
         .build();
+    preview_slot.set_size_request(-1, 240);
     let prev_hint = Label::new(Some(if is_ar { "🖼️ منطقة معاينة لقطات الفيديو" } else { "🖼️ Video Preview Frames Area" }));
     prev_hint.set_vexpand(true);
     prev_hint.set_opacity(0.45);
@@ -1591,10 +1602,13 @@ fn build_ui(app: &adw::Application) {
                     for sb in subs { out_lines.push(format!("   {}{}", if is_ar { "\u{200F}" } else { "" }, sb)); }
                 }
             }
-            info_lbl.set_xalign(if is_ar { 1.0 } else { 0.0 });
+            info_lbl.set_direction(if is_ar { gtk::TextDirection::Rtl } else { gtk::TextDirection::Ltr });
+            info_lbl.set_hexpand(true);
+            info_lbl.set_xalign(0.0);
             info_lbl.set_halign(gtk::Align::Fill);
-            info_lbl.set_margin_start(14);
-            info_lbl.set_margin_end(14);
+            info_lbl.set_justify(gtk::Justification::Left);
+            info_lbl.set_margin_start(12);
+            info_lbl.set_margin_end(12);
             info_lbl.set_margin_top(10);
             info_lbl.set_margin_bottom(10);
             info_lbl.set_markup(&format!("<span size='large'>{}</span>", out_lines.join("\n")));
@@ -1622,20 +1636,20 @@ fn build_ui(app: &adw::Application) {
                                 .column_spacing(4)
                                 .row_homogeneous(true)
                                 .column_homogeneous(true)
-                                .halign(gtk::Align::Center)
-                                .valign(gtk::Align::Center)
+                                .halign(gtk::Align::Fill)
+                                .valign(gtk::Align::Fill)
                                 .vexpand(true)
                                 .hexpand(true)
-                                .margin_top(6)
-                                .margin_bottom(6)
-                                .margin_start(6)
-                                .margin_end(6)
+                                .margin_top(4)
+                                .margin_bottom(4)
+                                .margin_start(4)
+                                .margin_end(4)
                                 .build();
                             for (i, img_p) in imgs.iter().enumerate() {
                                 let pic = gtk::Picture::for_file(&gio::File::for_path(img_p));
                                 pic.set_content_fit(gtk::ContentFit::Cover);
                                 pic.set_can_shrink(true);
-                                pic.set_size_request(240, 135);
+                                pic.set_size_request(-1, -1);
                                 pic.set_hexpand(true);
                                 pic.set_vexpand(true);
                                 grid.attach(&pic, (i % 2) as i32, (i / 2) as i32, 1, 1);

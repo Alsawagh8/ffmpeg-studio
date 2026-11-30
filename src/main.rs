@@ -454,7 +454,7 @@ fn extract_video_thumbnails(video_path: &str) -> Vec<PathBuf> {
         let img_path = tmp_dir.join(format!("thumb_{}.jpg", idx));
         let _ = std::fs::remove_file(&img_path);
         let st = new_std_cmd("ffmpeg")
-            .args(["-y", "-ss", &ts, "-i", video_path, "-threads", "1", "-an", "-sn", "-vframes", "1", "-vf", "scale=480:-2", "-q:v", "4", img_path.to_str().unwrap_or("")])
+            .args(["-y", "-ss", &ts, "-i", video_path, "-threads", "1", "-an", "-sn", "-vframes", "1", "-vf", "scale=480:-2:flags=bilinear,format=yuv420p", "-pix_fmt", "yuvj420p", "-q:v", "4", img_path.to_str().unwrap_or("")])
             .status();
         if st.map(|x| x.success()).unwrap_or(false) && img_path.exists() {
             out_imgs.push(img_path);

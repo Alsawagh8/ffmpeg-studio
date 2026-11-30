@@ -20,7 +20,6 @@ modules:
       - --enable-shared
       - --enable-gpl
       - --enable-version3
-      - --disable-x86asm
     sources:
       - type: archive
         url: https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz

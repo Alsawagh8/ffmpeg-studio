@@ -835,7 +835,7 @@ fn build_ui(app: &adw::Application) {
         .height_request(420)
         .build();
 
-    // --- التبويب 1: الملف والصيغة ---
+    // --- Tab 1: File & Format ---
     let general_box = make_tab_box();
     let select_btn = Button::with_label((if is_arabic_system() { "📂 اختر ملف المصدر (أو اسحب الملف وأفلته هنا)" } else { "📂 Select Source File (or Drag & Drop here)" }));
     let file_label = Label::new(Some((if is_arabic_system() { "لم يتم اختيار ملف" } else { "No file selected" })));
@@ -909,7 +909,7 @@ fn build_ui(app: &adw::Application) {
     general_box.append(&split_area);
     view_stack.add_titled_with_icon(&wrap_in_scroll(&general_box), Some("general"), if is_ar { "الملف والصيغة" } else { "File & Format" }, "folder-open-symbolic");
 
-    // --- التبويب 2: الفيديو ---
+    // --- Tab 2: Video ---
     let video_box = make_tab_box();
     let video_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
     let video_dropdown = make_dropdown(&caps.video_encoders, true);
@@ -949,7 +949,7 @@ fn build_ui(app: &adw::Application) {
     video_box.append(&extra_v_args);
     view_stack.add_titled_with_icon(&wrap_in_scroll(&video_box), Some("video"), (if is_arabic_system() { "الفيديو" } else { "Video" }), "video-x-generic-symbolic");
 
-    // --- التبويب 3: الصوت ---
+    // --- Tab 3: Audio ---
     let audio_box = make_tab_box();
     let audio_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
     let audio_dropdown = make_dropdown(&caps.audio_encoders, true);
@@ -1046,7 +1046,7 @@ fn build_ui(app: &adw::Application) {
         if let Some(ref f) = *lr_none.borrow() { f(); }
     });
 
-    // --- التبويب 4: الفلاتر ---
+    // --- Tab 4: Filters & Flags ---
     let filters_box = make_tab_box();
     let vf_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
     let vf_dropdown = make_dropdown(&caps.video_filters, true);
@@ -1109,7 +1109,7 @@ fn build_ui(app: &adw::Application) {
     filters_box.append(&extra_global_args);
     view_stack.add_titled_with_icon(&wrap_in_scroll(&filters_box), Some("filters"), (if is_arabic_system() { "الفلاتر والأوامر" } else { "Filters & Flags" }), "preferences-other-symbolic");
 
-    // --- أزرار المساعدة ---
+    // --- CLI Help Dialogs ---
     for (btn, dd, topic) in [
         (&format_help_btn, &format_dropdown, "muxer"),
         (&video_help_btn, &video_dropdown, "encoder"),
@@ -1128,7 +1128,7 @@ fn build_ui(app: &adw::Application) {
         });
     }
 
-    // --- الشريط السفلي ---
+    // --- Bottom Action Bar ---
     let bottom_box = Box::builder()
         .orientation(Orientation::Vertical)
         .spacing(8)
@@ -1203,7 +1203,7 @@ fn build_ui(app: &adw::Application) {
     bottom_box.append(&progress_bar);
     bottom_box.append(&buttons_row);
 
-    // --- تجميع الوسائط ---
+    // --- Build FFmpeg Command Arguments ---
     let build_args = {
         let sel = selected_file.clone();
         let fmt_dd = format_dropdown.clone();
@@ -1430,7 +1430,7 @@ fn build_ui(app: &adw::Application) {
         }
     };
 
-    // --- تحديث المعاينة الحية تلقائياً ---
+    // --- Live Command Preview Auto-Update ---
     let refresh_preview = {
         let ba = build_args.clone();
         let ce = cmd_entry.clone();
@@ -1443,7 +1443,7 @@ fn build_ui(app: &adw::Application) {
 
     *late_refresh.borrow_mut() = Some(Rc::new(refresh_preview.clone()));
 
-    // --- تغيير قائمة Preset تلقائياً عند تغيير ترميز الفيديو ---
+    // --- Dynamic Encoder Preset Switching ---
     let v_dd_preset = video_dropdown.clone();
     let p_dd_preset = preset_dropdown.clone();
     let p_lbl_preset = preset_label.clone();
@@ -1501,7 +1501,7 @@ fn build_ui(app: &adw::Application) {
         en.connect_changed(move |_| rp());
     }
 
-    // --- اختيار الملف والسحب والإفلات ---
+    // --- File Selection & Drag-and-Drop ---
     let set_file_handler = {
         let file_lbl = file_label.clone();
         let sel_file = selected_file.clone();

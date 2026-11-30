@@ -1528,12 +1528,27 @@ fn build_ui(app: &adw::Application) {
         move |p_str: String| {
             file_lbl.set_text(&format!("{}: {}", if is_ar { "المصدر" } else { "Source" }, p_str));
             let mut out_lines = Vec::new();
-            if let Ok(meta) = std::fs::metadata(&p_str) { out_lines.push(format!("• 📁 <b>Size:</b> {:.1} MB", meta.len() as f64 / 1048576.0)); }
+            if let Ok(meta) = std::fs::metadata(&p_str) {
+                let mb = meta.len() as f64 / 1048576.0;
+                if is_ar {
+                    out_lines.push(format!("📁 <b>الحجم:</b> \u{2066}{:.1} MB\u{2069}", mb));
+                } else {
+                    out_lines.push(format!("📁 <b>Size:</b> {:.1} MB", mb));
+                }
+            }
             if let Ok(o) = new_std_cmd("ffprobe").args(["-v","error","-show_entries","format=duration:stream=index,codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels,bit_rate:stream_tags=language,title","-of","default=noprint_wrappers=1",&p_str]).output() {
                 let mut streams = Vec::new(); let mut cur = std::collections::HashMap::new(); let mut in_st = false;
                 for ln in String::from_utf8_lossy(&o.stdout).lines() {
                     if let Some((k, v)) = ln.split_once('=') {
-                        if k == "duration" { if let Ok(d) = v.parse::<f64>() { out_lines.push(format!("• ⏱️ <b>Duration:</b> {:02}:{:02}", (d as u64)/60, (d as u64)%60)); } }
+                        if k == "duration" {
+                            if let Ok(d) = v.parse::<f64>() {
+                                if is_ar {
+                                    out_lines.push(format!("⏱️ <b>المدة:</b> \u{2066}{:02}:{:02}\u{2069}", (d as u64)/60, (d as u64)%60));
+                                } else {
+                                    out_lines.push(format!("⏱️ <b>Duration:</b> {:02}:{:02}", (d as u64)/60, (d as u64)%60));
+                                }
+                            }
+                        }
                         else if k == "index" { if in_st && !cur.is_empty() { streams.push(cur.clone()); cur.clear(); } in_st = true; }
                         else if in_st { cur.insert(k.to_string(), v.to_string()); }
                     }
@@ -1547,19 +1562,41 @@ fn build_ui(app: &adw::Application) {
                         let w = st.get("width").cloned().unwrap_or_default(); let h = st.get("height").cloned().unwrap_or_default();
                         let mut fps_s = String::new();
                         if let Some((n, d)) = st.get("r_frame_rate").and_then(|x| x.split_once('/')) { if let (Ok(nf), Ok(df)) = (n.parse::<f64>(), d.parse::<f64>()) { if df > 0.0 { fps_s = format!(" | {:.2} fps", nf/df); } } }
-                        out_lines.push(format!("\n• 🎬 <b>Video</b>\n   • {} | {}×{}{}", cd, w, h, fps_s));
+                        if is_ar {
+                            out_lines.push(format!("\n🎬 <b>الفيديو:</b>\n   \u{2066}{} | {}×{}{}\u{2069}", cd, w, h, fps_s));
+                        } else {
+                            out_lines.push(format!("\n🎬 <b>Video:</b>\n   {} | {}×{}{}", cd, w, h, fps_s));
+                        }
                     } else if tp == "audio" {
                         let lg = st.get("TAG:language").cloned().unwrap_or_default(); let sr = st.get("sample_rate").cloned().unwrap_or_default();
                         let ch = st.get("channels").cloned().unwrap_or_default();
                         let br = st.get("bit_rate").and_then(|x| x.parse::<u64>().ok()).map(|b| format!(" | {} kbps", b / 1000)).unwrap_or_default();
-                        out_lines.push(format!("\n• 🔊 <b>Audio ({})</b>\n   • {} | {} Hz | {} ch{}", lg, cd, sr, ch, br));
+                        if is_ar {
+                            let lg_tag = if lg.is_empty() { String::new() } else { format!(" (\u{2066}{}\u{2069})", lg) };
+                            out_lines.push(format!("\n🔊 <b>الصوت{}:</b>\n   \u{2066}{} | {} Hz | {} ch{}\u{2069}", lg_tag, cd, sr, ch, br));
+                        } else {
+                            out_lines.push(format!("\n🔊 <b>Audio ({}):</b>\n   {} | {} Hz | {} ch{}", lg, cd, sr, ch, br));
+                        }
                     } else if tp == "subtitle" {
                         let lg = st.get("TAG:language").cloned().unwrap_or_else(|| "und".into()); let ti = st.get("TAG:title").cloned().unwrap_or_default();
-                        subs.push(format!("{} {} [{}]", gtk::glib::markup_escape_text(&lg), gtk::glib::markup_escape_text(&ti), cd));
+                        subs.push(format!("\u{2066}{} {} [{}]\u{2069}", gtk::glib::markup_escape_text(&lg), gtk::glib::markup_escape_text(&ti), cd));
                     }
                 }
-                if !subs.is_empty() { out_lines.push(format!("\n• 💬 <b>Subtitles ({})</b>", subs.len())); for sb in subs { out_lines.push(format!("   • {}", sb)); } }
+                if !subs.is_empty() {
+                    if is_ar {
+                        out_lines.push(format!("\n💬 <b>الترجمات ({}):</b>", subs.len()));
+                    } else {
+                        out_lines.push(format!("\n💬 <b>Subtitles ({}):</b>", subs.len()));
+                    }
+                    for sb in subs { out_lines.push(format!("   {}", sb)); }
+                }
             }
+            info_lbl.set_xalign(if is_ar { 1.0 } else { 0.0 });
+            info_lbl.set_halign(gtk::Align::Fill);
+            info_lbl.set_margin_start(14);
+            info_lbl.set_margin_end(14);
+            info_lbl.set_margin_top(10);
+            info_lbl.set_margin_bottom(10);
             info_lbl.set_markup(&format!("<span size='large'>{}</span>", out_lines.join("\n")));
             sc_fn();
             let vpath_owned = p_str.clone();
@@ -1573,6 +1610,7 @@ fn build_ui(app: &adw::Application) {
             glib::timeout_add_local(std::time::Duration::from_millis(120), move || {
                 match rx.try_recv() {
                     Ok(imgs) => {
+                        let imgs: Vec<PathBuf> = imgs.into_iter().filter(|p| std::fs::metadata(p).map(|m| m.len() > 256).unwrap_or(false)).collect();
                         while let Some(c) = pbox_c.first_child() { pbox_c.remove(&c); }
                         if imgs.is_empty() {
                             let no_img = Label::new(Some(if is_ar { "🎵 ملف صوتي أو بدون إطارات" } else { "🎵 Audio or no frames" }));

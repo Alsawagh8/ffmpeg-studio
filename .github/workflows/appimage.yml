@@ -19,7 +19,7 @@ jobs:
       - name: Install Build & Bundling Tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev patchelf desktop-file-utils libgdk-pixbuf2.0-dev librsvg2-dev appstream xz-utils
+          sudo apt-get install -y pkg-config libgtk-4-dev libgtk-4-bin libadwaita-1-dev adwaita-icon-theme patchelf desktop-file-utils libgdk-pixbuf2.0-dev librsvg2-dev appstream xz-utils
       - name: Build Binary
         run: cargo build --release
       - name: Bundle All Libraries, Schemas, Icons & FFmpeg into AppDir
@@ -43,6 +43,7 @@ jobs:
           cp -r /usr/share/glib-2.0/schemas/* AppDir/usr/share/glib-2.0/schemas/ 2>/dev/null || true
           glib-compile-schemas AppDir/usr/share/glib-2.0/schemas/ || true
           cp -r /usr/share/icons/Adwaita AppDir/usr/share/icons/ 2>/dev/null || true
+          gtk4-update-icon-cache -q -t -f AppDir/usr/share/icons/Adwaita 2>/dev/null || true
 
           cat << 'DESKTOP' > AppDir/usr/share/applications/ffmpeg-studio.desktop
           [Desktop Entry]
@@ -60,6 +61,7 @@ jobs:
           export LD_LIBRARY_PATH="${HERE}/usr/lib:${LD_LIBRARY_PATH}"
           export XDG_DATA_DIRS="${HERE}/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
           export GSETTINGS_SCHEMA_DIR="${HERE}/usr/share/glib-2.0/schemas"
+          export GTK_ICON_THEME=Adwaita
           exec "${HERE}/usr/bin/ffmpeg-gui" "$@"
           APPRUN
           chmod +x AppDir/AppRun

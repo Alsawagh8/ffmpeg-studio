@@ -12,14 +12,18 @@ finish-args:
   - --device=dri
   - --filesystem=home
 modules:
-  - name: ffmpeg-static
-    buildsystem: simple
-    build-commands:
-      - install -Dm755 bin/ffmpeg /app/bin/ffmpeg
-      - install -Dm755 bin/ffprobe /app/bin/ffprobe
+  - name: ffmpeg
+    buildsystem: autotools
+    config-opts:
+      - --disable-doc
+      - --disable-static
+      - --enable-shared
+      - --enable-gpl
+      - --enable-version3
+      - --disable-x86asm
     sources:
       - type: archive
-        url: https://ffmpeg.org
+        url: https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz
         sha256: 733984395e0dbbe5c046abda2dc49a5544e7e0e1e2d8b1c5f98b6f93d8622b36
 
   - name: ffmpeg-studio
@@ -36,8 +40,6 @@ modules:
       - install -Dm644 assets/io.github.Alsawagh8.FfmpegStudio.desktop /app/share/applications/io.github.Alsawagh8.FfmpegStudio.desktop
       - install -Dm644 assets/io.github.Alsawagh8.FfmpegStudio.metainfo.xml /app/share/metainfo/io.github.Alsawagh8.FfmpegStudio.metainfo.xml
     sources:
-      - type: git
-        url: https://://github.comAlsawagh8/ffmpeg-studio.git
-        tag: v0.4.7
-        commit: 
-      - cargo-sources.json
+      - type: dir
+        path: .
+      - flathub/cargo-sources.json

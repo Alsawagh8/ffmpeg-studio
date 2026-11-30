@@ -295,6 +295,7 @@ enum PresetMode {
     StandardPreset,
     SvtAv1,
     Nvenc,
+    AmfQuality,
     CpuUsed,
 }
 
@@ -306,6 +307,8 @@ fn detect_preset_mode(codec: &str) -> PresetMode {
         PresetMode::SvtAv1
     } else if c.contains("nvenc") {
         PresetMode::Nvenc
+    } else if c.contains("_amf") {
+        PresetMode::AmfQuality
     } else if c.contains("vpx") || c.contains("aom") {
         PresetMode::CpuUsed
     } else {
@@ -350,6 +353,12 @@ fn preset_options_for_mode(mode: &PresetMode) -> Vec<&'static str> {
             "p5",
             "p6",
             (if is_arabic_system() { "p7 (أعلى جودة)" } else { "p7 (Best Quality)" }),
+        ],
+        PresetMode::AmfQuality => vec![
+            (if is_arabic_system() { "افتراضي" } else { "Default" }),
+            (if is_arabic_system() { "speed (الأسرع)" } else { "speed (Fastest)" }),
+            (if is_arabic_system() { "balanced (متوازن)" } else { "balanced (Balanced)" }),
+            (if is_arabic_system() { "quality (أعلى جودة)" } else { "quality (Best Quality)" }),
         ],
         PresetMode::CpuUsed => vec![
             (if is_arabic_system() { "افتراضي" } else { "Default" }),
@@ -1275,6 +1284,7 @@ fn build_ui(app: &adw::Application) {
                     if !p_val.is_empty() {
                         match p_mode {
                             PresetMode::CpuUsed => args.extend(["-cpu-used".to_string(), p_val]),
+                            PresetMode::AmfQuality => args.extend(["-quality".to_string(), p_val]),
                             PresetMode::None => {}
                             _ => args.extend(["-preset".to_string(), p_val]),
                         }
@@ -1471,6 +1481,10 @@ fn build_ui(app: &adw::Application) {
             PresetMode::Nvenc => {
                 p_dd_preset.set_sensitive(true);
                 p_lbl_preset.set_text((if is_arabic_system() { "سرعة الضغط (-preset p1..p7 لـ NVENC):" } else { "Encoding Speed (-preset p1..p7 for NVENC):" }));
+            }
+            PresetMode::AmfQuality => {
+                p_dd_preset.set_sensitive(true);
+                p_lbl_preset.set_text((if is_arabic_system() { "جودة/سرعة الضغط (-quality لـ AMD AMF):" } else { "Encoding Quality/Speed (-quality for AMD AMF):" }));
             }
             PresetMode::StandardPreset => {
                 p_dd_preset.set_sensitive(true);

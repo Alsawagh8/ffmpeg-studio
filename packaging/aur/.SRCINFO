@@ -11,6 +11,6 @@ pkgbase = ffmpeg-studio
 	depends = libadwaita
 	depends = ffmpeg
 	source = ffmpeg-studio-0.4.7.tar.gz::https://github.com/Alsawagh8/ffmpeg-studio/archive/refs/tags/v0.4.7.tar.gz
-	sha256sums = 7cead23bb06d9d37330d2f13dd1045ed5a5d5031e6a6ccc84aa4008e8470b2a8
+	sha256sums = 72d38e36cc2d5975b45037172d50854ff8f1deb503a5a26bb6e3ded916978aeb
 
 pkgname = ffmpeg-studio

@@ -540,6 +540,17 @@ enum ProgressMsg {
 
 fn main() -> glib::ExitCode {
     unsafe { std::env::set_var("LC_NUMERIC", "C"); }
+    {
+        let hicolor_dir = glib::user_data_dir().join("icons/hicolor");
+        let apps_dir = hicolor_dir.join("scalable/apps");
+        let _ = std::fs::create_dir_all(&apps_dir);
+        let idx_dst = hicolor_dir.join("index.theme");
+        if !idx_dst.exists() {
+            let _ = std::fs::copy("/usr/share/icons/hicolor/index.theme", &idx_dst);
+        }
+        let svg_bytes = include_bytes!("../assets/ffmpeg-studio.svg");
+        let _ = std::fs::write(apps_dir.join("io.github.Alsawagh8.FfmpegStudio.svg"), svg_bytes);
+    }
     let app = adw::Application::builder().application_id(APP_ID).build();
     app.connect_activate(build_ui);
     app.run()
@@ -850,6 +861,11 @@ fn build_ui(app: &adw::Application) {
     let header = adw::HeaderBar::new();
     header.set_title_widget(Some(&view_switcher));
 
+    let about_btn = Button::from_icon_name("help-about-symbolic");
+    about_btn.add_css_class("flat");
+    about_btn.set_tooltip_text(Some(if is_ar { "عن البرنامج (FFmpeg Studio)" } else { "About FFmpeg Studio" }));
+    header.pack_start(&about_btn);
+
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("FFmpeg Studio v0.4.7")
@@ -858,6 +874,38 @@ fn build_ui(app: &adw::Application) {
         .width_request(360)
         .height_request(420)
         .build();
+
+
+    if let Some(display) = gdk::Display::default() {
+        let apps_dir = glib::user_data_dir().join("icons/hicolor/scalable/apps");
+        let _ = std::fs::create_dir_all(&apps_dir);
+        let svg_bytes = include_bytes!("../assets/ffmpeg-studio.svg");
+        let _ = std::fs::write(apps_dir.join("io.github.Alsawagh8.FfmpegStudio.svg"), svg_bytes);
+    }
+
+    {
+        let win_about = window.clone();
+        about_btn.connect_clicked(move |_| {
+            let about = adw::AboutWindow::builder()
+                .transient_for(&win_about)
+                .modal(true)
+                .application_name("FFmpeg Studio")
+                .application_icon("io.github.Alsawagh8.FfmpegStudio")
+                .version("0.4.7")
+                .developer_name("Alsawagh8")
+                .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
+                .website("https://github.com/Alsawagh8/ffmpeg-studio")
+                .issue_url("https://github.com/Alsawagh8/ffmpeg-studio/issues")
+                .license_type(gtk::License::Gpl30)
+                .comments(if is_ar {
+                    "واجهة رسومية حديثة وسريعة تضع بين يديك كامل مزايا وترميزات وفلاتر FFmpeg بضغطة زر، مع دعم كامل لتسريع كروت الشاشة (VAAPI / NVENC / QSV / AMF) والمعالجات."
+                } else {
+                    "A modern, fast graphical interface putting the full power, encoders, and filters of FFmpeg at your fingertips, with full support for GPU hardware acceleration (VAAPI / NVENC / QSV / AMF) and multi-core CPUs."
+                })
+                .build();
+            about.present();
+        });
+    }
 
     // --- Tab 1: File & Format ---
     let general_box = make_tab_box();
@@ -1177,6 +1225,15 @@ fn build_ui(app: &adw::Application) {
         .placeholder_text((if is_arabic_system() { "معاينة أمر ffmpeg الكامل (يمكنك تعديله يدوياً قبل التشغيل)" } else { "Live ffmpeg command preview (editable before running)" }))
         .build();
     let progress_bar = ProgressBar::builder().show_text(true).build();
+    progress_bar.add_css_class("studio-progress");
+    if let Some(display) = gdk::Display::default() {
+        let pb_css = gtk::CssProvider::new();
+        pb_css.load_from_data(
+            "progressbar.studio-progress > text { font-size: 15px; font-weight: 800; color: @window_fg_color; opacity: 1.0; margin-bottom: 4px; } \
+             progressbar.studio-progress > trough, progressbar.studio-progress > trough > progress { min-height: 10px; border-radius: 5px; }"
+        );
+        gtk::style_context_add_provider_for_display(&display, &pb_css, gtk::STYLE_PROVIDER_PRIORITY_USER);
+    }
     let status_label = Label::new(Some((if is_arabic_system() { "جاهز للعمل" } else { "Ready" })));
     status_label.set_wrap(true);
 
@@ -1816,20 +1873,49 @@ fn build_ui(app: &adw::Application) {
             }
 
             let mut last_ui_tick = std::time::Instant::now() - std::time::Duration::from_secs(1);
+            let mut cur_speed = String::new();
             if let Some(out) = stdout {
                 for line in BufReader::new(out).lines().map_while(Result::ok) {
-                    if let Some(ms_str) = line.strip_prefix("out_time_us=") {
-                        if let Ok(us) = ms_str.trim().parse::<f64>() {
-                            let cur = us / 1_000_000.0;
-                            if total_dur > 0.0 && last_ui_tick.elapsed().as_millis() >= 250 {
-                                last_ui_tick = std::time::Instant::now();
+                    if let Some(sp) = line.strip_prefix("speed=") {
+                        let sp_t = sp.trim();
+                        if !sp_t.is_empty() && sp_t != "N/A" {
+                            cur_speed = sp_t.to_string();
+                        }
+                    }
+                    let mut cur_opt: Option<f64> = None;
+                    if let Some(us_str) = line.strip_prefix("out_time_us=").or_else(|| line.strip_prefix("out_time_ms=")) {
+                        if let Ok(us) = us_str.trim().parse::<f64>() {
+                            if us >= 0.0 {
+                                cur_opt = Some(us / 1_000_000.0);
+                            }
+                        }
+                    } else if let Some(t_str) = line.strip_prefix("out_time=") {
+                        let parts: Vec<&str> = t_str.trim().split(':').collect();
+                        if parts.len() == 3 {
+                            if let (Ok(h), Ok(m), Ok(sec)) = (parts[0].parse::<f64>(), parts[1].parse::<f64>(), parts[2].parse::<f64>()) {
+                                cur_opt = Some(h * 3600.0 + m * 60.0 + sec);
+                            }
+                        }
+                    }
+                    if let Some(cur) = cur_opt {
+                        if last_ui_tick.elapsed().as_millis() >= 250 {
+                            last_ui_tick = std::time::Instant::now();
+                            let sp_txt = if cur_speed.is_empty() { String::new() } else { format!(" | {}", cur_speed) };
+                            if total_dur > 0.0 {
                                 let ratio = (cur / total_dur).clamp(0.0, 1.0);
                                 let msg = if is_arabic_system() {
-                                    format!("التقدم: {:.1}% ({:.1}s / {:.1}s)", ratio * 100.0, cur, total_dur)
+                                    format!("التقدم: {:.1}% ({:02}:{:02} / {:02}:{:02}){}", ratio * 100.0, (cur as u64)/60, (cur as u64)%60, (total_dur as u64)/60, (total_dur as u64)%60, sp_txt)
                                 } else {
-                                    format!("Progress: {:.1}% ({:.1}s / {:.1}s)", ratio * 100.0, cur, total_dur)
+                                    format!("Progress: {:.1}% ({:02}:{:02} / {:02}:{:02}){}", ratio * 100.0, (cur as u64)/60, (cur as u64)%60, (total_dur as u64)/60, (total_dur as u64)%60, sp_txt)
                                 };
                                 let _ = tx.send(ProgressMsg::Progress(ratio, msg));
+                            } else {
+                                let msg = if is_arabic_system() {
+                                    format!("جاري المعالجة: {:02}:{:02}{}", (cur as u64)/60, (cur as u64)%60, sp_txt)
+                                } else {
+                                    format!("Encoding: {:02}:{:02}{}", (cur as u64)/60, (cur as u64)%60, sp_txt)
+                                };
+                                let _ = tx.send(ProgressMsg::Progress(0.0, msg));
                             }
                         }
                     }
@@ -1871,6 +1957,10 @@ fn build_ui(app: &adw::Application) {
                 match msg {
                     ProgressMsg::Progress(r, t) => {
                         pb.set_fraction(r);
+                        pb.set_show_text(true);
+                        if r > 0.0 {
+                            pb.set_text(Some(&format!("{:.1}%", r * 100.0)));
+                        }
                         sl.set_text(&t);
                     }
                     ProgressMsg::Done(res) => {

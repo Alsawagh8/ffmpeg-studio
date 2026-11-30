@@ -1272,6 +1272,8 @@ fn build_ui(app: &adw::Application) {
                     if !val.is_empty() {
                         if flag == "-crf" && vc.ends_with("_amf") {
                             args.extend(["-rc".to_string(), "cqp".to_string(), "-qp_i".to_string(), val.clone(), "-qp_p".to_string(), val]);
+                        } else if flag == "-crf" && vc.ends_with("_nvenc") {
+                            args.extend(["-cq".to_string(), val]);
                         } else {
                             args.extend([flag.to_string(), val]);
                         }

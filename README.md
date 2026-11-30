@@ -22,6 +22,11 @@
 <p align="center">
   <img src="assets/screenshot.png" width="820" alt="FFmpeg Studio Screenshot">
 </p>
+## 🎥 Video Demo
+
+
+https://github.com/user-attachments/assets/cc991585-9983-4df9-ade5-737e93852f4b
+
 
 ---
 

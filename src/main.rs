@@ -1563,7 +1563,7 @@ fn build_ui(app: &adw::Application) {
                         let mut fps_s = String::new();
                         if let Some((n, d)) = st.get("r_frame_rate").and_then(|x| x.split_once('/')) { if let (Ok(nf), Ok(df)) = (n.parse::<f64>(), d.parse::<f64>()) { if df > 0.0 { fps_s = format!(" | {:.2} fps", nf/df); } } }
                         if is_ar {
-                            out_lines.push(format!("\n🎬 <b>الفيديو:</b>\n   \u{2066}{} | {}×{}{}\u{2069}", cd, w, h, fps_s));
+                            out_lines.push(format!("\n🎬 <b>الفيديو:</b>\n   \u{200F}\u{2066}{} | {}×{}{}\u{2069}", cd, w, h, fps_s));
                         } else {
                             out_lines.push(format!("\n🎬 <b>Video:</b>\n   {} | {}×{}{}", cd, w, h, fps_s));
                         }
@@ -1573,7 +1573,7 @@ fn build_ui(app: &adw::Application) {
                         let br = st.get("bit_rate").and_then(|x| x.parse::<u64>().ok()).map(|b| format!(" | {} kbps", b / 1000)).unwrap_or_default();
                         if is_ar {
                             let lg_tag = if lg.is_empty() { String::new() } else { format!(" (\u{2066}{}\u{2069})", lg) };
-                            out_lines.push(format!("\n🔊 <b>الصوت{}:</b>\n   \u{2066}{} | {} Hz | {} ch{}\u{2069}", lg_tag, cd, sr, ch, br));
+                            out_lines.push(format!("\n🔊 <b>الصوت{}:</b>\n   \u{200F}\u{2066}{} | {} Hz | {} ch{}\u{2069}", lg_tag, cd, sr, ch, br));
                         } else {
                             out_lines.push(format!("\n🔊 <b>Audio ({}):</b>\n   {} | {} Hz | {} ch{}", lg, cd, sr, ch, br));
                         }
@@ -1588,7 +1588,7 @@ fn build_ui(app: &adw::Application) {
                     } else {
                         out_lines.push(format!("\n💬 <b>Subtitles ({}):</b>", subs.len()));
                     }
-                    for sb in subs { out_lines.push(format!("   {}", sb)); }
+                    for sb in subs { out_lines.push(format!("   {}{}", if is_ar { "\u{200F}" } else { "" }, sb)); }
                 }
             }
             info_lbl.set_xalign(if is_ar { 1.0 } else { 0.0 });

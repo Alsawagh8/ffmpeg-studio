@@ -1002,7 +1002,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.4.8-1")
+        .title("FFmpeg Studio v0.4.8-2")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -1048,7 +1048,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.4.8-1")
+                .version("0.4.8-2")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .website("https://github.com/Alsawagh8/ffmpeg-studio")

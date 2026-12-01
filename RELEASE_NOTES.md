@@ -1,6 +1,6 @@
 <div dir="rtl" align="right">
 
-## 🇸🇦 ما الجديد في الإصدار v0.4.8-2
+## 🇸🇦 ما الجديد في الإصدار v0.4.8-3
 
 * **تحسين نسخة Windows:** إضافة دعم خطوط الإيموجي والرموز (`Segoe UI Emoji / Symbol`) وأيقونات النظام الأصلية لتظهر جميع العلامات والأزرار بوضوح تام على ويندوز.
 * **إصلاحات وتحسينات عامة:** تصحيح نص تنبيه توافق الألوان وتناسق الواجهة.
@@ -12,7 +12,7 @@
 
 ---
 
-## 🇺🇸 What's New in v0.4.8-2
+## 🇺🇸 What's New in v0.4.8-3
 
 * **Windows UI & Icons Polish:** Bundled `Segoe UI Emoji / Symbol` fontconfig mapping and native GTK4 symbolic icons so all button icons and indicators render crisply on Windows.
 * **Bug fixes and general improvements:** Refined chroma warning wording and overall UI alignment.

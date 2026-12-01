@@ -659,6 +659,19 @@ enum ProgressMsg {
 
 fn main() -> glib::ExitCode {
     unsafe { std::env::set_var("LC_NUMERIC", "C"); }
+    #[cfg(target_os = "windows")]
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let fc_path = dir.join("etc").join("fonts");
+            let fc_file = fc_path.join("fonts.conf");
+            if fc_file.exists() {
+                unsafe {
+                    std::env::set_var("FONTCONFIG_PATH", &fc_path);
+                    std::env::set_var("FONTCONFIG_FILE", &fc_file);
+                }
+            }
+        }
+    }
     {
         let hicolor_dir = glib::user_data_dir().join("icons/hicolor");
         let apps_dir = hicolor_dir.join("scalable/apps");
@@ -1002,7 +1015,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.4.8-2")
+        .title("FFmpeg Studio v0.4.8-3")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -1048,7 +1061,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.4.8-2")
+                .version("0.4.8-3")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .website("https://github.com/Alsawagh8/ffmpeg-studio")
@@ -1262,12 +1275,17 @@ fn build_ui(app: &adw::Application) {
     pix_row.append(&pix_dd);
     pix_row.append(&chroma_dd);
     video_box.append(&pix_row);
-    let chroma_warn = Label::new(Some(if is_ar {
-        "⚠️ مسرّع كرت الشاشة/المعالج المختار لا يدعم 4:2:2 أو 4:4:4 على هذا العتاد؛ اختر ترميز المعالج (libx265 / libx264 / libsvtav1) للحصول على 4:2:2 أو 4:4:4."
+    let chroma_warn = Box::builder().orientation(Orientation::Horizontal).spacing(6).build();
+    let warn_ico = gtk::Image::from_icon_name("dialog-warning-symbolic");
+    let warn_lbl = Label::new(Some(if is_ar {
+        "الترميز المختار لا يدعم 4:2:2 أو 4:4:4 على هذا العتاد؛ اختر (libx265 / libx264 / libaom-av1) أو Intel QSV للحصول على 4:2:2 أو 4:4:4."
     } else {
-        "⚠️ The selected hardware encoder does not support 4:2:2 or 4:4:4 on this GPU; choose a CPU encoder (libx265 / libx264 / libsvtav1) for 4:2:2 or 4:4:4."
+        "The selected encoder does not support 4:2:2 or 4:4:4 here; choose (libx265 / libx264 / libaom-av1) or Intel QSV for 4:2:2 or 4:4:4."
     }));
-    chroma_warn.set_wrap(true);
+    warn_lbl.set_wrap(true);
+    warn_lbl.set_hexpand(true);
+    chroma_warn.append(&warn_ico);
+    chroma_warn.append(&warn_lbl);
     chroma_warn.add_css_class("warning");
     chroma_warn.set_visible(false);
     video_box.append(&chroma_warn);

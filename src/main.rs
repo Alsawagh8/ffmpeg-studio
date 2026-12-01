@@ -103,6 +103,77 @@ fn probe_color_tags(path: &str) -> Vec<String> {
     out_args
 }
 
+fn test_hw_chroma_works(codec: &str, chroma_idx: u32) -> bool {
+    if chroma_idx == 0 { return true; }
+    let c = codec.split_whitespace().next().unwrap_or(codec).to_lowercase();
+    if !is_known_hw_encoder(&c) { return true; }
+    if c.ends_with("_vaapi") || c.ends_with("_amf") { return false; }
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, bool>>> = std::sync::OnceLock::new();
+    let map = CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    let key = format!("{}:{}", c, chroma_idx);
+    if let Ok(g) = map.lock() {
+        if let Some(&res) = g.get(&key) { return res; }
+    }
+    let tmp_out = std::env::temp_dir().join(format!("ffstudio_chroma_{}_{}.mkv", c, chroma_idx));
+    let _ = std::fs::remove_file(&tmp_out);
+    let tmp_str = tmp_out.to_string_lossy().to_string();
+    let prof_args: Vec<&str> = if c.contains("hevc") || c.contains("265") { vec!["-profile:v", "rext"] } else { vec![] };
+    let enc_ok = if c.ends_with("_vaapi") {
+        let fmt = if chroma_idx == 1 { "format=y210,hwupload" } else { "format=yuv444p,hwupload" };
+        new_std_cmd("ffmpeg").args(["-y", "-hide_banner", "-loglevel", "error", "-vaapi_device", "/dev/dri/renderD128", "-f", "lavfi", "-i", "color=black:s=256x256:d=0.04", "-vf", fmt, "-c:v", &c]).args(&prof_args).args(["-frames:v", "1", &tmp_str]).status().map(|st| st.success()).unwrap_or(false)
+    } else if c.ends_with("_qsv") {
+        let fmt = if chroma_idx == 1 { "format=y210le" } else { "format=yuv444p" };
+        new_std_cmd("ffmpeg").args(["-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=black:s=256x256:d=0.04", "-vf", fmt, "-c:v", &c, "-frames:v", "1", &tmp_str]).status().map(|st| st.success()).unwrap_or(false)
+    } else {
+        let pf = if chroma_idx == 1 { "yuv422p" } else { "yuv444p" };
+        new_std_cmd("ffmpeg").args(["-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=black:s=256x256:d=0.04", "-pix_fmt", pf, "-c:v", &c, "-frames:v", "1", &tmp_str]).status().map(|st| st.success()).unwrap_or(false)
+    };
+    let ok = if enc_ok {
+        new_std_cmd("ffprobe")
+            .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=pix_fmt", "-of", "default=noprint_wrappers=1:nokey=1", &tmp_str])
+            .output()
+            .map(|o| {
+                let pf = String::from_utf8_lossy(&o.stdout).trim().to_lowercase();
+                if chroma_idx == 1 { pf.contains("422") || pf.contains("y210") || pf.contains("nv16") }
+                else { pf.contains("444") }
+            })
+            .unwrap_or(false)
+    } else {
+        false
+    };
+    let _ = std::fs::remove_file(&tmp_out);
+    if let Ok(mut g) = map.lock() { g.insert(key, ok); }
+    ok
+}
+
+fn parse_trim_sec(txt: &str) -> f64 {
+    let t = txt.trim();
+    if t.is_empty() { return 0.0; }
+    let parts: Vec<&str> = t.split(':').collect();
+    match parts.len() {
+        3 => parts[0].parse::<f64>().unwrap_or(0.0) * 3600.0 + parts[1].parse::<f64>().unwrap_or(0.0) * 60.0 + parts[2].parse::<f64>().unwrap_or(0.0),
+        2 => parts[0].parse::<f64>().unwrap_or(0.0) * 60.0 + parts[1].parse::<f64>().unwrap_or(0.0),
+        _ => t.parse::<f64>().unwrap_or(0.0),
+    }
+}
+
+fn fmt_trim_ts(sec: f64) -> String {
+    let s = sec.max(0.0);
+    let h = (s / 3600.0).floor() as u32;
+    let m = ((s % 3600.0) / 60.0).floor() as u32;
+    let rem = s % 60.0;
+    format!("{:02}:{:02}:{:05.2}", h, m, rem)
+}
+
+fn probe_duration_sec(path: &str) -> f64 {
+    new_std_cmd("ffprobe")
+        .args(["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path])
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<f64>().ok())
+        .unwrap_or(0.0)
+}
+
 fn is_source_10bit(path: &str) -> bool {
     if let Ok(out) = new_std_cmd("ffprobe")
         .args([
@@ -207,6 +278,10 @@ impl FfmpegCapabilities {
                     && !trimmed.starts_with("V..... =")
                 {
                     if let Some(name) = trimmed[7..].split_whitespace().next() {
+                        let low = name.to_lowercase();
+                        if ["png","apng","mjpeg","ljpeg","jpegls","jpeg2000","libopenjpeg","webp","libwebp","libwebp_anim","gif","bmp","tiff","targa","pcx","ppm","pgm","pbm","pam","pfm","phm","qoi","sgi","sunrast","xbm","xwd","yuv4","v210","v308","v408","v410","ayuv","r10k","r210","rawvideo","wrapped_avframe","fits","exr","dpx","hdr","wbmp","alias_pix","brender_pix","ptx","pictor","vnull","mjpeg_vaapi","mjpeg_qsv"].contains(&low.as_str()) {
+                            continue;
+                        }
                         if is_known_hw_encoder(name) {
                             if test_hw_encoder_works(name) {
                                 video_encoders.push(format_hw_encoder_label(name));
@@ -297,14 +372,27 @@ enum PresetMode {
     Nvenc,
     AmfQuality,
     CpuUsed,
+    Rav1eSpeed,
+    VaapiCompression,
+    QsvPreset,
 }
 
 fn detect_preset_mode(codec: &str) -> PresetMode {
     let c = codec.to_lowercase();
-    if c == "copy" || c.starts_with("none") || c.contains("vaapi") || c.contains("qsv") {
+    if c == "copy" || c.starts_with("none") || c.contains("prores") || c.contains("ffv1") || c.contains("utvideo") || c.contains("huffyuv") || c.contains("dnxhd") {
         PresetMode::None
     } else if c.contains("svtav1") {
         PresetMode::SvtAv1
+    } else if c.contains("rav1e") {
+        PresetMode::Rav1eSpeed
+    } else if c.contains("libvpx") || c.contains("libaom") {
+        PresetMode::CpuUsed
+    } else if c.contains("svtav1") {
+        PresetMode::SvtAv1
+    } else if c.contains("qsv") {
+        PresetMode::QsvPreset
+    } else if c.contains("vaapi") {
+        PresetMode::VaapiCompression
     } else if c.contains("nvenc") {
         PresetMode::Nvenc
     } else if c.contains("_amf") {
@@ -360,7 +448,23 @@ fn preset_options_for_mode(mode: &PresetMode) -> Vec<&'static str> {
             (if is_arabic_system() { "balanced (متوازن)" } else { "balanced (Balanced)" }),
             (if is_arabic_system() { "quality (أعلى جودة)" } else { "quality (Best Quality)" }),
         ],
-        PresetMode::CpuUsed => vec![
+        PresetMode::CpuUsed | PresetMode::QsvPreset => vec![
+            (if is_arabic_system() { "افتراضي" } else { "Default" }).into(),
+            "1 (أعلى جودة / أبطأ)".into(),
+            "2".into(),
+            "4 (متوازن)".into(),
+            "6".into(),
+            "7 (الأسرع)".into(),
+        ],
+        PresetMode::VaapiCompression => vec![
+            (if is_arabic_system() { "افتراضي" } else { "Default" }).into(),
+            "1 (أعلى جودة / أبطأ)".into(),
+            "2".into(),
+            "4 (متوازن)".into(),
+            "6".into(),
+            "7 (الأسرع)".into(),
+        ],
+        PresetMode::Rav1eSpeed => vec![
             (if is_arabic_system() { "افتراضي" } else { "Default" }),
             (if is_arabic_system() { "0 (أعلى جودة)" } else { "0 (Best Quality)" }),
             "1",
@@ -370,6 +474,15 @@ fn preset_options_for_mode(mode: &PresetMode) -> Vec<&'static str> {
             "5",
             (if is_arabic_system() { "6 (سريع)" } else { "6 (Fast)" }),
             (if is_arabic_system() { "8 (الأسرع)" } else { "8 (Fastest)" }),
+        ],
+        PresetMode::Rav1eSpeed => vec![
+            (if is_arabic_system() { "افتراضي" } else { "Default" }).into(),
+            "0 (أبطأ / أعلى جودة)".into(),
+            "2".into(),
+            "4".into(),
+            "6 (متوازن)".into(),
+            "8".into(),
+            "10 (الأسرع)".into(),
         ],
     }
 }
@@ -449,17 +562,22 @@ fn extract_video_thumbnails(video_path: &str) -> Vec<PathBuf> {
         .max(1.0);
     let tmp_dir = std::env::temp_dir().join("ffmpeg_studio_thumbs");
     let _ = std::fs::create_dir_all(&tmp_dir);
-    for (idx, pct) in [0.15, 0.35, 0.60, 0.85].iter().enumerate() {
-        let ts = format!("{:.2}", dur * pct);
-        let img_path = tmp_dir.join(format!("thumb_{}.jpg", idx));
-        let _ = std::fs::remove_file(&img_path);
-        let st = new_std_cmd("ffmpeg")
-            .args(["-y", "-ss", &ts, "-i", video_path, "-threads", "1", "-an", "-sn", "-vframes", "1", "-vf", "scale=480:-2:flags=bilinear,format=yuv420p", "-pix_fmt", "yuvj420p", "-q:v", "4", img_path.to_str().unwrap_or("")])
-            .status();
-        if st.map(|x| x.success()).unwrap_or(false) && img_path.exists() {
-            out_imgs.push(img_path);
+    let results: Vec<Option<PathBuf>> = std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(4);
+        for (idx, pct) in [0.15, 0.35, 0.60, 0.85].iter().enumerate() {
+            let ts = format!("{:.2}", dur * pct);
+            let img_path = tmp_dir.join(format!("thumb_{}.jpg", idx));
+            handles.push(scope.spawn(move || {
+                let _ = std::fs::remove_file(&img_path);
+                let st = new_std_cmd("ffmpeg")
+                    .args(["-y", "-noaccurate_seek", "-skip_frame", "nokey", "-flags2", "fast", "-ss", &ts, "-i", video_path, "-threads", "1", "-an", "-sn", "-vframes", "1", "-vf", "scale=420:-2:flags=fast_bilinear,format=yuv420p", "-pix_fmt", "yuvj420p", "-q:v", "5", img_path.to_str().unwrap_or("")])
+                    .status();
+                if st.map(|x| x.success()).unwrap_or(false) && img_path.exists() { Some(img_path) } else { None }
+            }));
         }
-    }
+        handles.into_iter().map(|h| h.join().unwrap_or(None)).collect()
+    });
+    for p in results.into_iter().flatten() { out_imgs.push(p); }
     out_imgs
 }
 
@@ -724,7 +842,7 @@ fn build_quick_presets_box(vf_entry: &Entry, pix_dd: &DropDown) -> Box {
             "مساحة ألوان 4K UHD (BT.2020) -> colorspace=all=bt2020:iall=bt709:fast=1",
             "تحويل دقيق إلى BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv",
             "تحويل إلى HDR10 القياسي (BT.2020 PQ الافتراضي) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100",
-            "تحويل HDR إلى SDR طبيعي -> zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p",
+            "تحويل HDR إلى SDR طبيعي -> zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL",
             "نطاق لوني كامل (Full Range) -> scale=in_range=limited:out_range=full",
             "زيادة تشبع الألوان والتباين -> eq=contrast=1.08:saturation=1.20:brightness=0.02",
             "تعميق الأسود (Cinema Look) -> eq=gamma=0.95:contrast=1.12:saturation=1.15",
@@ -736,7 +854,7 @@ fn build_quick_presets_box(vf_entry: &Entry, pix_dd: &DropDown) -> Box {
             "4K UHD Color Space (BT.2020) -> colorspace=all=bt2020:iall=bt709:fast=1",
             "Precision BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv",
             "HDR10 Standard (BT.2020 PQ Default) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100",
-            "HDR to Natural SDR (Tonemap Hable) -> zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p",
+            "HDR to Natural SDR (Tonemap Hable) -> zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL",
             "Full Color Range (0-255) -> scale=in_range=limited:out_range=full",
             "Boost Saturation & Contrast -> eq=contrast=1.08:saturation=1.20:brightness=0.02",
             "Deep Blacks (Cinema Look) -> eq=gamma=0.95:contrast=1.12:saturation=1.15",
@@ -756,6 +874,21 @@ fn build_quick_presets_box(vf_entry: &Entry, pix_dd: &DropDown) -> Box {
     ] {
         let row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
         let dd = DropDown::new(Some(StringList::new(items)), gtk::Expression::NONE);
+        let btn_fac = gtk::SignalListItemFactory::new();
+        btn_fac.connect_setup(|_, obj| {
+            if let Some(item) = obj.downcast_ref::<gtk::ListItem>() {
+                let lbl = Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(42).build();
+                item.set_child(Some(&lbl));
+            }
+        });
+        btn_fac.connect_bind(|_, obj| {
+            if let Some(item) = obj.downcast_ref::<gtk::ListItem>() {
+                if let (Some(lbl), Some(str_obj)) = (item.child().and_downcast::<Label>(), item.item().and_downcast::<gtk::StringObject>()) {
+                    lbl.set_text(&str_obj.string());
+                }
+            }
+        });
+        dd.set_factory(Some(&btn_fac));
         dd.set_list_factory(Some(&make_modern_factory()));
         dd.set_hexpand(true);
         let add_btn = Button::with_label((if is_arabic_system() { "➕ تطبيق" } else { "➕ Apply" }));
@@ -868,12 +1001,35 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.4.7")
+        .title("FFmpeg Studio v0.4.8")
         .default_width(780)
         .default_height(600)
         .width_request(360)
         .height_request(420)
         .build();
+
+    {
+        let click_unfocus = gtk::GestureClick::new();
+        click_unfocus.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let win_uf = window.clone();
+        click_unfocus.connect_pressed(move |_, _, x, y| {
+            if let Some(picked) = win_uf.pick(x, y, gtk::PickFlags::DEFAULT) {
+                let mut cur = Some(picked);
+                let mut is_editable = false;
+                while let Some(w) = cur {
+                    if w.downcast_ref::<Entry>().is_some() || w.downcast_ref::<TextView>().is_some() {
+                        is_editable = true;
+                        break;
+                    }
+                    cur = w.parent();
+                }
+                if !is_editable {
+                    gtk::prelude::RootExt::set_focus(&win_uf, gtk::Widget::NONE);
+                }
+            }
+        });
+        window.add_controller(click_unfocus);
+    }
 
 
     if let Some(display) = gdk::Display::default() {
@@ -891,7 +1047,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.4.7")
+                .version("0.4.8")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .website("https://github.com/Alsawagh8/ffmpeg-studio")
@@ -995,9 +1151,27 @@ fn build_ui(app: &adw::Application) {
     let video_box = make_tab_box();
     let video_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
     let video_dropdown = make_dropdown(&caps.video_encoders, true);
+    let vd_fac = gtk::SignalListItemFactory::new();
+    vd_fac.connect_setup(|_, obj| {
+        if let Some(item) = obj.downcast_ref::<gtk::ListItem>() {
+            let lbl = Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(26).build();
+            item.set_child(Some(&lbl));
+        }
+    });
+    vd_fac.connect_bind(|_, obj| {
+        if let Some(item) = obj.downcast_ref::<gtk::ListItem>() {
+            if let (Some(lbl), Some(so)) = (item.child().and_downcast::<Label>(), item.item().and_downcast::<gtk::StringObject>()) {
+                lbl.set_text(&so.string());
+            }
+        }
+    });
+    video_dropdown.set_factory(Some(&vd_fac));
     video_dropdown.set_hexpand(true);
     let video_help_btn = Button::with_label((if is_arabic_system() { "ℹ️ خيارات الترميز" } else { "ℹ️ Codec Options" }));
+    let trim_btn = Button::with_label(if is_ar { "✂️ قص الفيديو" } else { "✂️ Trim Video" });
+    trim_btn.set_tooltip_text(Some(if is_ar { "فتح استوديو قص الفيديو بالثواني وأجزاء الثانية" } else { "Open precision Video Trim Studio" }));
     video_row.append(&video_dropdown);
+    video_row.append(&trim_btn);
     video_row.append(&video_help_btn);
 
     let crf_entry = Entry::builder().placeholder_text((if is_arabic_system() { "مثال: 23 (أو 30 لـ svtav1)" } else { "e.g. 23 (or 30 for svtav1)" })).build();
@@ -1017,16 +1191,86 @@ fn build_ui(app: &adw::Application) {
 
     video_box.append(&Label::new(Some((if is_arabic_system() { "ترميز الفيديو (-c:v):" } else { "Video Codec (-c:v):" }))));
     video_box.append(&video_row);
-    video_box.append(&Label::new(Some((if is_arabic_system() { "معامل الجودة (-crf):" } else { "Quality Factor (-crf):" }))));
-    video_box.append(&crf_entry);
+    let trim_start_entry = Entry::new();
+    let trim_end_entry = Entry::new();
+    video_box.append(&Label::new(Some((if is_arabic_system() { "معامل الجودة (-crf / CQ / QP):" } else { "Quality Factor (-crf / CQ / QP):" }))));
+    let crf_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
+    let crf_items: Vec<&str> = if is_ar {
+        vec![
+            "افتراضي (Default)",
+            "14 - جودة شبه أصلية (Near Lossless)",
+            "18 - جودة سينمائية فائقة (Visually Lossless)",
+            "20 - جودة عالية جداً (High Quality)",
+            "22 - موصى به / متوازن ممتاز (Recommended)",
+            "24 - جودة جيدة وحجم أصغر (Balanced)",
+            "28 - ضغط عالٍ للويب (Compact / Web)",
+            "32 - حجم صغير جداً (Small Size)",
+            "✏️ مخصص (Custom)...",
+        ]
+    } else {
+        vec![
+            "Default",
+            "14 - Near Lossless",
+            "18 - Visually Lossless (Cinema)",
+            "20 - High Quality",
+            "22 - Recommended (Sweet Spot)",
+            "24 - Balanced (Smaller Size)",
+            "28 - Compact / Web",
+            "32 - Very Small Size",
+            "✏️ Custom...",
+        ]
+    };
+    let crf_dd = DropDown::new(Some(StringList::new(&crf_items)), gtk::Expression::NONE);
+    crf_dd.set_hexpand(true);
+    crf_entry.set_placeholder_text(Some(if is_ar { "اكتب الرقم (مثال: 19)" } else { "Value (e.g. 19)" }));
+    crf_entry.set_width_chars(10);
+    crf_entry.set_visible(false);
+    {
+        let ce = crf_entry.clone();
+        crf_dd.connect_selected_notify(move |dd| {
+            let idx = dd.selected();
+            if idx == 0 {
+                ce.set_visible(false);
+                ce.set_text("");
+            } else if idx == 8 {
+                ce.set_visible(true);
+                ce.grab_focus();
+            } else {
+                ce.set_visible(false);
+                let val = match idx {
+                    1 => "14", 2 => "18", 3 => "20", 4 => "22", 5 => "24", 6 => "28", 7 => "32", _ => ""
+                };
+                ce.set_text(val);
+            }
+        });
+    }
+    crf_row.append(&crf_dd);
+    crf_row.append(&crf_entry);
+    video_box.append(&crf_row);
     video_box.append(&Label::new(Some((if is_arabic_system() { "معدل البت (-b:v):" } else { "Video Bitrate (-b:v):" }))));
     video_box.append(&v_bitrate_entry);
     video_box.append(&Label::new(Some((if is_arabic_system() { "معدل الإطارات (-r):" } else { "Frame Rate (-r):" }))));
     video_box.append(&fps_entry);
     video_box.append(&preset_label);
     video_box.append(&preset_dropdown);
-    let pix_dd = DropDown::new(Some(StringList::new(&if is_ar { vec!["عمق الألوان: 8-bit قياسي (افتراضي)","10-bit (yuv420p10le)","12-bit (yuv420p12le)","تلقائي حسب المصدر"] } else { vec!["Color Depth: 8-bit (Default)","10-bit (yuv420p10le)","12-bit (yuv420p12le)","Auto (Source)"] })), gtk::Expression::NONE);
-    video_box.append(&pix_dd);
+    let pix_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
+    let pix_dd = DropDown::new(Some(StringList::new(&if is_ar { vec!["عمق الألوان: 8-bit (افتراضي)","10-bit","12-bit","تلقائي حسب المصدر"] } else { vec!["Color Depth: 8-bit (Default)","10-bit","12-bit","Auto (Source)"] })), gtk::Expression::NONE);
+    pix_dd.set_hexpand(true);
+    let chroma_dd = DropDown::new(Some(StringList::new(&if is_ar { vec!["تنسيق البكسل: 4:2:0 (قياسي)","4:2:2 (احترافي)","4:4:4 (كامل)"] } else { vec!["Chroma: 4:2:0 (Standard)","Chroma: 4:2:2 (Pro)","Chroma: 4:4:4 (Full)"] })), gtk::Expression::NONE);
+    chroma_dd.set_hexpand(true);
+    pix_row.append(&pix_dd);
+    pix_row.append(&chroma_dd);
+    video_box.append(&pix_row);
+    let chroma_warn = Label::new(Some(if is_ar {
+        "⚠️ مسرّع كرت الشاشة/المعالج المختار لا يدعم 4:2:2 أو 4:4:4 على هذا العتاد؛ اختر ترميز المعالج (libx265 / libx264 / libsvtav1) للحصول على 4:2:2 أو 4:4:4."
+    } else {
+        "⚠️ The selected hardware encoder does not support 4:2:2 or 4:4:4 on this GPU; choose a CPU encoder (libx265 / libx264 / libsvtav1) for 4:2:2 or 4:4:4."
+    }));
+    chroma_warn.set_wrap(true);
+    chroma_warn.add_css_class("warning");
+    chroma_warn.set_visible(false);
+    video_box.append(&chroma_warn);
+
     video_box.append(&Label::new(Some((if is_arabic_system() { "خيارات فيديو مخصصة:" } else { "Custom Video Flags:" }))));
     video_box.append(&extra_v_args);
     view_stack.add_titled_with_icon(&wrap_in_scroll(&video_box), Some("video"), (if is_arabic_system() { "الفيديو" } else { "Video" }), "video-x-generic-symbolic");
@@ -1297,6 +1541,8 @@ fn build_ui(app: &adw::Application) {
 
     // --- Build FFmpeg Command Arguments ---
     let build_args = {
+        let ts_en = trim_start_entry.clone();
+        let te_en = trim_end_entry.clone();
         let sel = selected_file.clone();
         let fmt_dd = format_dropdown.clone();
         let out_en = output_name_entry.clone();
@@ -1312,7 +1558,7 @@ fn build_ui(app: &adw::Application) {
         let ac_en = channels_entry.clone();
         let vf_en = vf_chain_entry.clone();
         let af_en = af_chain_entry.clone();
-        let eg_en = extra_global_args.clone(); let (px_d, tcs_d, s_en, s_md, s_sz, s_cl, s_bg, s_dl, s_lg) = (pix_dd.clone(), track_checks.clone(), sub_en.clone(), sub_mode.clone(), sub_size.clone(), sub_col.clone(), sub_bg.clone(), sub_delay.clone(), sub_lang.clone());
+        let eg_en = extra_global_args.clone(); let ch_d = chroma_dd.clone(); let (px_d, tcs_d, s_en, s_md, s_sz, s_cl, s_bg, s_dl, s_lg) = (pix_dd.clone(), track_checks.clone(), sub_en.clone(), sub_mode.clone(), sub_size.clone(), sub_col.clone(), sub_bg.clone(), sub_delay.clone(), sub_lang.clone());
 
         move || -> Option<Vec<String>> {
             let input = sel.borrow().clone()?;
@@ -1335,6 +1581,14 @@ fn build_ui(app: &adw::Application) {
                     "1000,400".to_string(),
                 ]);
             }
+            let t_start = ts_en.text().trim().to_string();
+            let t_end = te_en.text().trim().to_string();
+            if !t_start.is_empty() && !eg.contains("-ss") {
+                args.extend(["-ss".to_string(), t_start]);
+            }
+            if !t_end.is_empty() && !eg.contains("-to") {
+                args.extend(["-to".to_string(), t_end]);
+            }
             args.push("-i".to_string());
             args.push(input.clone());
 
@@ -1350,13 +1604,32 @@ fn build_ui(app: &adw::Application) {
                 let p_mode = detect_preset_mode(&vc);
                 args.extend(["-c:v".to_string(), vc.clone()]);
 
+                let vc_low = vc.to_lowercase();
+                let vb_val = vb_en.text().trim().to_string();
                 for (flag, entry) in [("-crf", &crf_en), ("-b:v", &vb_en), ("-r", &fps_en)] {
                     let val = entry.text().trim().to_string();
                     if !val.is_empty() {
-                        if flag == "-crf" && vc.ends_with("_amf") {
-                            args.extend(["-rc".to_string(), "cqp".to_string(), "-qp_i".to_string(), val.clone(), "-qp_p".to_string(), val]);
-                        } else if flag == "-crf" && vc.ends_with("_nvenc") {
-                            args.extend(["-cq".to_string(), val]);
+                        if flag == "-crf" {
+                            if vc_low.ends_with("_amf") {
+                                args.extend(["-rc".into(), "cqp".into(), "-qp_i".into(), val.clone(), "-qp_p".into(), val.clone()]);
+                                if vc_low.contains("264") || vc_low.contains("hevc") || vc_low.contains("265") { args.extend(["-qp_b".into(), val]); }
+                            } else if vc_low.ends_with("_nvenc") {
+                                args.extend(["-cq".into(), val]);
+                            } else if vc_low.ends_with("_vaapi") {
+                                args.extend(["-rc_mode".into(), "CQP".into(), "-qp".into(), val]);
+                            } else if vc_low.ends_with("_qsv") {
+                                args.extend(["-global_quality".into(), val]);
+                            } else if vc_low.ends_with("_videotoolbox") || vc_low.ends_with("_mf") {
+                                args.extend(["-q:v".into(), val]);
+                            } else if vc_low.starts_with("libvpx") {
+                                args.extend(["-crf".into(), val]);
+                                if vb_val.is_empty() { args.extend(["-b:v".into(), "0".into()]); }
+                            } else if ["mpeg2video","mpeg4","libxvid","libtheora","wmv1","wmv2","flv","h263","h263p"].contains(&vc_low.as_str()) {
+                                args.extend(["-q:v".into(), val.parse::<u32>().unwrap_or(4).clamp(1, 31).to_string()]);
+                            } else if vc_low.starts_with("prores") || ["dnxhd","ffv1","utvideo","huffyuv","ffvhuff","magicyuv","cfhd"].contains(&vc_low.as_str()) {
+                            } else {
+                                args.extend(["-crf".into(), val]);
+                            }
                         } else {
                             args.extend([flag.to_string(), val]);
                         }
@@ -1368,8 +1641,10 @@ fn build_ui(app: &adw::Application) {
                     let p_val = p_raw.split_whitespace().next().unwrap_or("").to_string();
                     if !p_val.is_empty() {
                         match p_mode {
-                            PresetMode::CpuUsed => args.extend(["-cpu-used".to_string(), p_val]),
+                            PresetMode::CpuUsed | PresetMode::Rav1eSpeed => args.extend(["-cpu-used".to_string(), p_val]),
+                            PresetMode::Rav1eSpeed => args.extend(["-speed".to_string(), p_val]),
                             PresetMode::AmfQuality => args.extend(["-quality".to_string(), p_val]),
+                            PresetMode::VaapiCompression => args.extend(["-compression_level".to_string(), p_val]),
                             PresetMode::None => {}
                             _ => args.extend(["-preset".to_string(), p_val]),
                         }
@@ -1382,22 +1657,75 @@ fn build_ui(app: &adw::Application) {
                 let vf_text = vf_en.text().to_string();
                 let is_hdr10_filter = vf_text.contains("smpte2084");
                 let is_bt2020_filter = vf_text.contains("bt2020");
+                if vf_text.contains("tonemap=") {
+                    let tm_yuv = if want_10bit { "format=yuv420p10le" } else { "format=yuv420p" };
+                    if let Some(vf_idx) = args.iter().position(|x| x == "-vf") {
+                        if let Some(existing_vf) = args.get_mut(vf_idx + 1) {
+                            if !existing_vf.contains("yuv420p") {
+                                *existing_vf = format!("{},{}", existing_vf, tm_yuv);
+                            }
+                        }
+                    }
+                }
+                if vf_text.contains("tonemap=") {
+                    let tm_yuv = if want_10bit { "format=yuv420p10le" } else { "format=yuv420p" };
+                    if let Some(vf_idx) = args.iter().position(|x| x == "-vf") {
+                        if let Some(existing_vf) = args.get_mut(vf_idx + 1) {
+                            if !existing_vf.contains("yuv420p") {
+                                *existing_vf = format!("{},{}", existing_vf, tm_yuv);
+                            }
+                        }
+                    }
+                }
 
                 if !vc.starts_with("copy") {
                     if is_hw {
-                        if want_10bit && !ev.contains("-profile") && (vc.contains("hevc") || vc.contains("265")) {
-                            args.extend(["-profile:v".into(), "main10".into()]);
-                        }
-                        if want_10bit && !vc.ends_with("_vaapi") && !ev.contains("-pix_fmt") {
-                            args.extend(["-pix_fmt".into(), "p010le".into()]);
+                        let hw_ch = if ch_d.selected() > 0 && test_hw_chroma_works(&vc, ch_d.selected()) { ch_d.selected() } else { 0 };
+                        if vc_low.ends_with("_vaapi") {
+                            if !ev.contains("-profile") && (vc_low.contains("hevc") || vc_low.contains("265")) {
+                                if hw_ch > 0 { args.extend(["-profile:v".into(), "rext".into()]); }
+                                else if want_10bit { args.extend(["-profile:v".into(), "main10".into()]); }
+                            }
+                            let vaapi_fmt = if hw_ch == 1 { "format=y210,hwupload" } else if hw_ch == 2 { "format=yuv444p,hwupload" } else if want_10bit { "format=p010,hwupload" } else { "format=nv12,hwupload" };
+                            if let Some(vf_idx) = args.iter().position(|x| x == "-vf") {
+                                if let Some(existing_vf) = args.get_mut(vf_idx + 1) {
+                                    if !existing_vf.contains("hwupload") { *existing_vf = format!("{},{}", existing_vf, vaapi_fmt); }
+                                }
+                            } else if !ev.contains("-vf") {
+                                args.extend(["-vf".into(), vaapi_fmt.into()]);
+                            }
+                        } else if vc_low != "h264_amf" {
+                            if !ev.contains("-profile") {
+                                if vc_low.contains("hevc") || vc_low.contains("265") {
+                                    if hw_ch > 0 { args.extend(["-profile:v".into(), "rext".into()]); }
+                                    else if want_10bit { args.extend(["-profile:v".into(), "main10".into()]); }
+                                } else if vc_low.contains("264") {
+                                    if hw_ch == 2 { args.extend(["-profile:v".into(), "high444p".into()]); }
+                                    else if want_10bit { args.extend(["-profile:v".into(), "high10".into()]); }
+                                }
+                            }
+                            if !ev.contains("-pix_fmt") {
+                                if hw_ch == 1 { args.extend(["-pix_fmt".into(), "y210le".into()]); }
+                                else if hw_ch == 2 { args.extend(["-pix_fmt".into(), if want_10bit { "yuv444p16le" } else { "yuv444p" }.into()]); }
+                                else if want_10bit { args.extend(["-pix_fmt".into(), "p010le".into()]); }
+                            }
                         }
                     } else if !ev.contains("-pix_fmt") {
-                        match px_d.selected() {
-                            0 => args.extend(["-pix_fmt".into(), "yuv420p".into()]),
-                            1 => args.extend(["-pix_fmt".into(), "yuv420p10le".into()]),
-                            2 => args.extend(["-pix_fmt".into(), "yuv420p12le".into()]),
-                            3 => args.extend(["-pix_fmt".into(), if is_source_10bit(&input) { "yuv420p10le" } else { "yuv420p" }.into()]),
-                            _ => {}
+                        let ch_sub = match ch_d.selected() { 1 => "422", 2 => "444", _ => "420" };
+                        if vc_low.starts_with("prores") {
+                            args.extend(["-pix_fmt".into(), if ch_sub == "444" { "yuva444p10le" } else { "yuv422p10le" }.into()]);
+                        } else if ["utvideo","huffyuv","ffvhuff"].contains(&vc_low.as_str()) {
+                            args.extend(["-pix_fmt".into(), if ch_sub == "444" { "yuv444p" } else { "yuv422p" }.into()]);
+                        } else {
+                            let s12 = vc_low.contains("265") || vc_low.contains("aom") || vc_low.contains("vp9") || vc_low == "ffv1";
+                            let pf = match px_d.selected() {
+                                0 => format!("yuv{}p", ch_sub),
+                                1 => format!("yuv{}p10le", ch_sub),
+                                2 => if s12 { format!("yuv{}p12le", ch_sub) } else { format!("yuv{}p10le", ch_sub) },
+                                3 => if is_source_10bit(&input) { format!("yuv{}p10le", ch_sub) } else { format!("yuv{}p", ch_sub) },
+                                _ => format!("yuv{}p", ch_sub),
+                            };
+                            args.extend(["-pix_fmt".into(), pf]);
                         }
                     }
                 }
@@ -1437,6 +1765,21 @@ fn build_ui(app: &adw::Application) {
                             "-color_primaries".into(), "bt2020".into(),
                             "-color_trc".into(), "bt2020-10".into(),
                         ]);
+                    } else if vf_text.contains("tonemap=") || vf_text.contains("all=bt709") || (vf_text.contains("p=bt709") && vf_text.contains("t=bt709")) {
+                        args.extend([
+                            "-colorspace".into(), "bt709".into(),
+                            "-color_primaries".into(), "bt709".into(),
+                            "-color_trc".into(), "bt709".into(),
+                        ]);
+                        if !ev.contains("-bsf:v") {
+                            if vc.contains("av1") {
+                                args.extend([
+                                    "-bsf:v".into(),
+                                    "av1_metadata=color_primaries=1:transfer_characteristics=1:matrix_coefficients=1".into(),
+                                ]);
+
+                            }
+                        }
                     } else if is_hw {
                         let ctags = probe_color_tags(&input);
                         let is_sdr_709 = ctags.iter().any(|x| x == "bt709") && !ctags.iter().any(|x| x.contains("2020") || x.contains("smpte2084") || x.contains("arib"));
@@ -1555,7 +1898,7 @@ fn build_ui(app: &adw::Application) {
                 p_dd_preset.set_sensitive(false);
                 p_lbl_preset.set_text((if is_arabic_system() { "سرعة الضغط (غير مدعومة لهذا الترميز):" } else { "Encoding Speed (Not supported for this codec):" }));
             }
-            PresetMode::CpuUsed => {
+            PresetMode::CpuUsed | PresetMode::Rav1eSpeed => {
                 p_dd_preset.set_sensitive(true);
                 p_lbl_preset.set_text((if is_arabic_system() { "سرعة الضغط (-cpu-used لـ VPX/AV1):" } else { "Encoding Speed (-cpu-used for VPX/AV1):" }));
             }
@@ -1566,6 +1909,14 @@ fn build_ui(app: &adw::Application) {
             PresetMode::Nvenc => {
                 p_dd_preset.set_sensitive(true);
                 p_lbl_preset.set_text((if is_arabic_system() { "سرعة الضغط (-preset p1..p7 لـ NVENC):" } else { "Encoding Speed (-preset p1..p7 for NVENC):" }));
+            }
+            PresetMode::QsvPreset => {
+                p_dd_preset.set_sensitive(true);
+                p_lbl_preset.set_text((if is_arabic_system() { "سرعة الضغط (-preset لـ Intel QSV):" } else { "Encoding Speed (-preset for Intel QSV):" }));
+            }
+            PresetMode::VaapiCompression => {
+                p_dd_preset.set_sensitive(true);
+                p_lbl_preset.set_text((if is_arabic_system() { "مستوى الضغط (-compression_level لـ VAAPI):" } else { "Compression Level (-compression_level for VAAPI):" }));
             }
             PresetMode::AmfQuality => {
                 p_dd_preset.set_sensitive(true);
@@ -1579,12 +1930,164 @@ fn build_ui(app: &adw::Application) {
         rp_v();
     });
 
-    for dd in [&format_dropdown, &preset_dropdown, &audio_dropdown, &pix_dd, &sub_mode, &sub_size, &sub_col, &sub_bg] {
+    {
+        let sf_t = selected_file.clone(); let win_t = window.clone();
+        let ts_e = trim_start_entry.clone(); let te_e = trim_end_entry.clone();
+        let tb_c = trim_btn.clone(); let rp_t = refresh_preview.clone();
+        trim_btn.connect_clicked(move |_| {
+            let Some(path) = sf_t.borrow().clone() else { return; };
+            let dur = probe_duration_sec(&path).max(1.0);
+            let cur_s = parse_trim_sec(&ts_e.text());
+            let cur_e = { let v = parse_trim_sec(&te_e.text()); if v > 0.0 { v.min(dur) } else { dur } };
+            let st_val = Rc::new(RefCell::new(cur_s));
+            let en_val = Rc::new(RefCell::new(cur_e));
+            let dlg = gtk::Window::builder().title(if is_ar { "✂️ استوديو قص الفيديو الدقيق" } else { "✂️ Precision Video Trim Studio" }).transient_for(&win_t).modal(true).default_width(660).build();
+            let root = Box::builder().orientation(Orientation::Vertical).spacing(10).margin_top(14).margin_bottom(14).margin_start(14).margin_end(14).build();
+            let pic = gtk::Picture::new(); pic.set_size_request(-1, 210); pic.set_can_shrink(true);
+            let frame_box = Box::builder().orientation(Orientation::Vertical).css_classes(["card"]).build();
+            frame_box.append(&pic); root.append(&frame_box);
+            let latest_sec: std::sync::Arc<std::sync::Mutex<Option<f64>>> = std::sync::Arc::new(std::sync::Mutex::new(None));
+            let worker_running = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let gen_id = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+            let update_frame = {
+                let p_clone = path.clone(); let pic_c = pic.clone();
+                let ls_arc = latest_sec.clone(); let wr_arc = worker_running.clone(); let g_arc = gen_id.clone();
+                move |sec: f64| {
+                    let q_sec = sec.clamp(0.0, dur);
+                    let my_gen = g_arc.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                    let g_chk = g_arc.clone(); let ls_set = ls_arc.clone();
+                    let p_bg = p_clone.clone(); let pic_ui = pic_c.clone();
+                    let ls_w = ls_arc.clone(); let wr_w = wr_arc.clone(); let wr_poll = wr_arc.clone();
+                    glib::timeout_add_local_once(Duration::from_millis(35), move || {
+                        if g_chk.load(std::sync::atomic::Ordering::SeqCst) != my_gen { return; }
+                        if let Ok(mut g) = ls_set.lock() { *g = Some(q_sec); }
+                        if wr_w.swap(true, std::sync::atomic::Ordering::SeqCst) { return; }
+                        let (tx, rx) = std::sync::mpsc::channel::<std::path::PathBuf>();
+                        let wr_done = wr_w.clone();
+                        std::thread::spawn(move || {
+                            let mut flip = false;
+                            while let Some(target) = ls_w.lock().ok().and_then(|mut g| g.take()) {
+                                flip = !flip;
+                                let out_jpg = std::env::temp_dir().join(if flip { "ffstudio_tp_a.jpg" } else { "ffstudio_tp_b.jpg" });
+                                let out_str = out_jpg.to_string_lossy().to_string();
+                                let mut cmd = new_std_cmd("ffmpeg");
+                                cmd.args(["-y", "-hide_banner", "-loglevel", "error", "-hwaccel", "auto", "-an", "-sn", "-dn", "-threads", "2"]);
+                                let pre_seek = (target - 2.5).max(0.0);
+                                let fine_seek = (target - pre_seek).max(0.0);
+                                if pre_seek >= 0.05 { cmd.args(["-ss", &format!("{:.3}", pre_seek)]); }
+                                cmd.args(["-i", &p_bg]);
+                                if fine_seek >= 0.02 { cmd.args(["-ss", &format!("{:.3}", fine_seek)]); }
+                                cmd.args(["-frames:v", "1", "-vf", "scale=520:-2", "-q:v", "5", &out_str]);
+                                if cmd.status().map(|st| st.success()).unwrap_or(false) { let _ = tx.send(out_jpg); }
+                            }
+                            wr_done.store(false, std::sync::atomic::Ordering::SeqCst);
+                        });
+                        glib::timeout_add_local(Duration::from_millis(16), move || {
+                            while let Ok(jpg) = rx.try_recv() {
+                                if let Ok(tex) = gdk::Texture::from_filename(&jpg) { pic_ui.set_paintable(Some(&tex)); }
+                            }
+                            if !wr_poll.load(std::sync::atomic::Ordering::SeqCst) && rx.try_recv().is_err() {
+                                glib::ControlFlow::Break
+                            } else { glib::ControlFlow::Continue }
+                        });
+                    });
+                }
+            };
+            /* SKIP_OLD_WORKER */
+            update_frame(cur_s);
+            let slider = gtk::Scale::with_range(Orientation::Horizontal, 0.0, dur, 0.04);
+            slider.set_increments(0.04, 1.0);
+            slider.set_value(cur_s); slider.set_hexpand(true);
+            let sld_lbl = Label::new(Some(&fmt_trim_ts(cur_s)));
+            let dur_lbl = Label::new(Some(&format!("⏱️ {}", fmt_trim_ts((cur_e - cur_s).max(0.0)))));
+            dur_lbl.add_css_class("accent");
+            let sld_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
+            sld_row.append(&slider); sld_row.append(&sld_lbl); sld_row.append(&dur_lbl); root.append(&sld_row);
+            let s_lbl = Label::new(Some(&fmt_trim_ts(cur_s))); s_lbl.add_css_class("heading");
+            let e_lbl = Label::new(Some(&fmt_trim_ts(cur_e))); e_lbl.add_css_class("heading");
+            {
+                let sl_c = sld_lbl.clone(); let uf = update_frame.clone();
+                slider.connect_value_changed(move |sc| { let v = sc.value(); sl_c.set_text(&fmt_trim_ts(v)); uf(v); });
+            }
+            let cap_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).homogeneous(true).build();
+            let set_s_btn = Button::with_label(if is_ar { "📍 تعيين كبداية من الشريط" } else { "📍 Set Start from Slider" });
+            let set_e_btn = Button::with_label(if is_ar { "🏁 تعيين كنهاية من الشريط" } else { "🏁 Set End from Slider" });
+            cap_row.append(&set_s_btn); cap_row.append(&set_e_btn); root.append(&cap_row);
+            { let sc = slider.clone(); let sv = st_val.clone(); let sl = s_lbl.clone(); set_s_btn.connect_clicked(move |_| { let v = sc.value(); *sv.borrow_mut() = v; sl.set_text(&fmt_trim_ts(v)); }, ); }
+            { let sc = slider.clone(); let ev = en_val.clone(); let el = e_lbl.clone(); set_e_btn.connect_clicked(move |_| { let v = sc.value(); *ev.borrow_mut() = v; el.set_text(&fmt_trim_ts(v)); }, ); }
+            for (title, val_rc, lbl_rc) in [(if is_ar { "البداية:" } else { "Start:" }, st_val.clone(), s_lbl.clone()), (if is_ar { "النهاية:" } else { "End:" }, en_val.clone(), e_lbl.clone())] {
+                let r = Box::builder().orientation(Orientation::Horizontal).spacing(6).build();
+                let t_l = Label::new(Some(title)); t_l.set_width_chars(8); r.append(&t_l); r.append(&lbl_rc);
+                let sp = Box::new(Orientation::Horizontal, 0); sp.set_hexpand(true); r.append(&sp);
+                for (tag, delta) in [("-10s", -10.0), ("-1s", -1.0), ("-0.1s", -0.1), ("+0.1s", 0.1), ("+1s", 1.0), ("+10s", 10.0)] {
+                    let b = Button::with_label(tag); let vr = val_rc.clone(); let lr = lbl_rc.clone(); let sc = slider.clone(); let uf = update_frame.clone();
+                    b.connect_clicked(move |_| { let nv = (*vr.borrow() + delta).clamp(0.0, dur); *vr.borrow_mut() = nv; lr.set_text(&fmt_trim_ts(nv)); sc.set_value(nv); uf(nv); });
+                    r.append(&b);
+                }
+                root.append(&r);
+            }
+                        let pre_row = Box::builder().orientation(Orientation::Horizontal).spacing(6).homogeneous(true).build();
+            for (lbl, s_new, e_new) in [
+                (if is_ar { "أول 30ث" } else { "First 30s" }, 0.0, 30.0_f64.min(dur)),
+                (if is_ar { "أول 1د" } else { "First 1m" }, 0.0, 60.0_f64.min(dur)),
+                (if is_ar { "آخر 30ث" } else { "Last 30s" }, (dur - 30.0).max(0.0), dur),
+                (if is_ar { "حذف أول 10ث" } else { "Skip 10s" }, 10.0_f64.min(dur), dur),
+                (if is_ar { "حذف أول 30ث" } else { "Skip 30s" }, 30.0_f64.min(dur), dur),
+            ] {
+                let b = Button::with_label(lbl); let sv = st_val.clone(); let ev = en_val.clone(); let sl = s_lbl.clone(); let el = e_lbl.clone(); let uf = update_frame.clone();
+                b.connect_clicked(move |_| { *sv.borrow_mut() = s_new; *ev.borrow_mut() = e_new; sl.set_text(&fmt_trim_ts(s_new)); el.set_text(&fmt_trim_ts(e_new)); uf(s_new); });
+                pre_row.append(&b);
+            }
+            root.append(&pre_row);
+            let act_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).homogeneous(true).build();
+            let apply_b = Button::with_label(if is_ar { "✅ اعتماد القص" } else { "✅ Apply Trim" }); apply_b.add_css_class("suggested-action");
+            let clear_b = Button::with_label(if is_ar { "🔄 إلغاء القص" } else { "🔄 Clear Trim" });
+            act_row.append(&apply_b); act_row.append(&clear_b); root.append(&act_row);
+            {
+                let sv = st_val.clone(); let ev = en_val.clone(); let tse = ts_e.clone(); let tee = te_e.clone(); let tbc = tb_c.clone(); let rpc = rp_t.clone(); let d_c = dlg.clone();
+                apply_b.connect_clicked(move |_| {
+                    let s_v = *sv.borrow(); let e_v = *ev.borrow();
+                    let s_txt = if s_v > 0.01 { fmt_trim_ts(s_v) } else { String::new() };
+                    let e_txt = if e_v < dur - 0.05 { fmt_trim_ts(e_v) } else { String::new() };
+                    tse.set_text(&s_txt); tee.set_text(&e_txt);
+                    if !s_txt.is_empty() || !e_txt.is_empty() { tbc.set_label(&format!("✂️ {} → {}", if s_txt.is_empty() { "00:00:00.00".into() } else { s_txt }, if e_txt.is_empty() { fmt_trim_ts(dur) } else { e_txt })); }
+                    else { tbc.set_label(if is_ar { "✂️ قص الفيديو" } else { "✂️ Trim Video" }); }
+                    rpc(); d_c.close();
+                });
+            }
+            {
+                let tse = ts_e.clone(); let tee = te_e.clone(); let tbc = tb_c.clone(); let rpc = rp_t.clone(); let d_c = dlg.clone();
+                clear_b.connect_clicked(move |_| { tse.set_text(""); tee.set_text(""); tbc.set_label(if is_ar { "✂️ قص الفيديو" } else { "✂️ Trim Video" }); rpc(); d_c.close(); });
+            }
+            dlg.set_child(Some(&root)); dlg.present();
+        });
+    }
+    let update_chroma_warn = {
+        let v_w = video_dropdown.clone();
+        let c_w = chroma_dd.clone();
+        let lbl_w = chroma_warn.clone();
+        move || {
+            let vc_raw = get_dropdown_text(&v_w, "");
+            let vc_txt = vc_raw.trim_start_matches('⚡').trim().split_whitespace().next().unwrap_or("");
+            let ch_sel = c_w.selected();
+            let show = ch_sel > 0 && is_known_hw_encoder(vc_txt) && !test_hw_chroma_works(vc_txt, ch_sel);
+            lbl_w.set_visible(show);
+        }
+    };
+    {
+        let f1 = update_chroma_warn.clone();
+        video_dropdown.connect_selected_notify(move |_| f1());
+        let f2 = update_chroma_warn.clone();
+        chroma_dd.connect_selected_notify(move |_| f2());
+    }
+    for dd in [&format_dropdown, &preset_dropdown, &audio_dropdown, &pix_dd, &chroma_dd, &sub_mode, &sub_size, &sub_col, &sub_bg] {
         let rp = refresh_preview.clone();
         dd.connect_selected_notify(move |_| rp());
     }
     for en in [
         &output_name_entry,
+        &trim_start_entry,
+        &trim_end_entry,
         &crf_entry,
         &v_bitrate_entry,
         &fps_entry,

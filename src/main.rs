@@ -106,6 +106,7 @@ fn probe_color_tags(path: &str) -> Vec<String> {
 fn test_hw_chroma_works(codec: &str, chroma_idx: u32) -> bool {
     if chroma_idx == 0 { return true; }
     let c = codec.split_whitespace().next().unwrap_or(codec).to_lowercase();
+    if c.contains("svtav1") { return false; }
     if !is_known_hw_encoder(&c) { return true; }
     if c.ends_with("_vaapi") || c.ends_with("_amf") { return false; }
     static CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, bool>>> = std::sync::OnceLock::new();
@@ -1001,7 +1002,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.4.8")
+        .title("FFmpeg Studio v0.4.8-1")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -1047,7 +1048,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.4.8")
+                .version("0.4.8-1")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .website("https://github.com/Alsawagh8/ffmpeg-studio")
@@ -1711,7 +1712,7 @@ fn build_ui(app: &adw::Application) {
                             }
                         }
                     } else if !ev.contains("-pix_fmt") {
-                        let ch_sub = match ch_d.selected() { 1 => "422", 2 => "444", _ => "420" };
+                        let ch_sub = if vc_low.contains("svtav1") { "420" } else { match ch_d.selected() { 1 => "422", 2 => "444", _ => "420" } };
                         if vc_low.starts_with("prores") {
                             args.extend(["-pix_fmt".into(), if ch_sub == "444" { "yuva444p10le" } else { "yuv422p10le" }.into()]);
                         } else if ["utvideo","huffyuv","ffvhuff"].contains(&vc_low.as_str()) {
@@ -2070,7 +2071,7 @@ fn build_ui(app: &adw::Application) {
             let vc_raw = get_dropdown_text(&v_w, "");
             let vc_txt = vc_raw.trim_start_matches('⚡').trim().split_whitespace().next().unwrap_or("");
             let ch_sel = c_w.selected();
-            let show = ch_sel > 0 && is_known_hw_encoder(vc_txt) && !test_hw_chroma_works(vc_txt, ch_sel);
+            let show = ch_sel > 0 && !test_hw_chroma_works(vc_txt, ch_sel);
             lbl_w.set_visible(show);
         }
     };
@@ -2282,12 +2283,16 @@ fn build_ui(app: &adw::Application) {
         }
     });
 
+    let was_cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let running_cancel = running_child.clone();
+    let wc_cancel = was_cancelled.clone();
     let st_lbl_cancel = status_label.clone();
     cancel_btn.connect_clicked(move |_| {
+        wc_cancel.store(true, std::sync::atomic::Ordering::SeqCst);
         if let Ok(mut guard) = running_cancel.lock() {
             if let Some(ref mut child) = *guard {
-                let _ = child.kill();
+                use std::io::Write;
+                if let Some(ref mut stdin) = child.stdin { let _ = stdin.write_all(b"q\n"); let _ = stdin.flush(); } else { let _ = child.kill(); }
                 st_lbl_cancel.set_text((if is_arabic_system() { "🛑 تم إيقاف التحويل." } else { "🛑 Encoding cancelled." }));
             }
         }
@@ -2356,11 +2361,14 @@ fn build_ui(app: &adw::Application) {
         x_btn_r.set_sensitive(true);
 
         let (tx, rx) = mpsc::channel::<ProgressMsg>();
+        was_cancelled.store(false, std::sync::atomic::Ordering::SeqCst);
         let run_thread = run_r.clone();
+        let wc_thread = was_cancelled.clone();
 
         std::thread::spawn(move || {
             let mut child = match new_std_cmd("ffmpeg")
                 .args(&exec_args)
+                .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
                 .spawn()
@@ -2468,7 +2476,7 @@ fn build_ui(app: &adw::Application) {
 
             match wait_res {
                 Some(Ok(status)) if status.success() => {
-                    let _ = tx.send(ProgressMsg::Done(Ok((if is_arabic_system() { "✅ اكتمل التحويل بنجاح!" } else { "✅ Encoding completed successfully!" }).to_string())));
+                    let msg = if wc_thread.load(std::sync::atomic::Ordering::SeqCst) { if is_arabic_system() { "🛑 تم إيقاف التحويل (Exiting normally, received 'q') — تم حفظ الجزء المحوّل بنجاح." } else { "🛑 Exiting normally, received quit ('q') — Partial output saved cleanly." } } else if is_arabic_system() { "✅ اكتمل التحويل بنجاح!" } else { "✅ Encoding completed successfully!" }; let _ = tx.send(ProgressMsg::Done(Ok(msg.to_string())));
                 }
                 Some(Ok(_)) => {
                     let last: Vec<&str> = err_str.lines().rev().take(4).collect();

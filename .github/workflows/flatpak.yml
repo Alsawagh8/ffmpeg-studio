@@ -22,15 +22,16 @@ jobs:
       - name: Install Rust SDK Extension
         run: flatpak install -y --noninteractive flathub org.freedesktop.Sdk.Extension.rust-stable//25.08
 
-      - name: Download and extract FFmpeg 8.x GPL static build
+      - name: Download FFmpeg 8.x GPL & Intel oneVPL QSV runtime
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release download latest -R BtbN/FFmpeg-Builds -p "ffmpeg-master-latest-linux64-gpl.tar.xz"
-          mkdir -p prebuilt-ffmpeg
+          mkdir -p prebuilt-ffmpeg/vpl
           tar -xJf ffmpeg-master-latest-linux64-gpl.tar.xz -C prebuilt-ffmpeg --strip-components=2 --wildcards "*/bin/ffmpeg" "*/bin/ffprobe"
           chmod +x prebuilt-ffmpeg/ffmpeg prebuilt-ffmpeg/ffprobe
-          ./prebuilt-ffmpeg/ffmpeg -version | head -n 1
+          apt-get update && apt-get install -y --no-install-recommends libmfx-gen1.2 || true
+          cp -a /usr/lib/x86_64-linux-gnu/libmfx-gen* prebuilt-ffmpeg/vpl/ 2>/dev/null || true
 
       - name: Build Flatpak bundle
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6

@@ -13,26 +13,28 @@ finish-args:
   - --filesystem=home
   - --filesystem=/run/media
   - --filesystem=/mnt
-  - --env=LIBVA_DRIVERS_PATH=/app/lib/intel-vaapi/dri:/usr/lib/x86_64-linux-gnu/GL/default/lib/dri
+  - --env=ONEVPL_SEARCH_PATH=/app/lib
 add-extensions:
   org.freedesktop.Platform.VAAPI.Intel:
     directory: lib/intel-vaapi
     version: '25.08'
     autodelete: false
     no-autodownload: false
-    add-ld-path: lib
 modules:
   - name: ffmpeg-static
     buildsystem: simple
     build-commands:
-      - mkdir -p /app/lib/intel-vaapi
+      - mkdir -p /app/lib/intel-vaapi /app/lib
       - install -Dm755 ffmpeg /app/bin/ffmpeg
       - install -Dm755 ffprobe /app/bin/ffprobe
+      - cp -a libmfx-gen* /app/lib/ 2>/dev/null || true
     sources:
       - type: file
         path: prebuilt-ffmpeg/ffmpeg
       - type: file
         path: prebuilt-ffmpeg/ffprobe
+      - type: dir
+        path: prebuilt-ffmpeg/vpl
 
   - name: ffmpeg-studio
     buildsystem: simple

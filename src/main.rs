@@ -61,8 +61,9 @@ fn test_hw_encoder_works(name: &str) -> bool {
         cmd.args([
             "-f", "lavfi", "-i", "color=black:s=256x256:d=0.1",
             "-pix_fmt", "nv12",
-            "-c:v", name, "-f", "null", "-",
         ]);
+        if name == "vp9_qsv" { cmd.args(["-low_power", "1"]); }
+        cmd.args(["-c:v", name, "-f", "null", "-"]);
     } else {
         cmd.args([
             "-f", "lavfi", "-i", "color=black:s=256x256:d=0.1",
@@ -1036,7 +1037,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.4.9-1")
+        .title("FFmpeg Studio v0.4.9-3")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -1082,7 +1083,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.4.9-1")
+                .version("0.4.9-3")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .website("https://github.com/Alsawagh8/ffmpeg-studio")
@@ -1797,6 +1798,8 @@ fn build_ui(app: &adw::Application) {
                                 args.extend(["-cq".into(), val]);
                             } else if vc_low.ends_with("_vaapi") {
                                 args.extend(["-rc_mode".into(), "CQP".into(), "-qp".into(), val]);
+                            } else if vc_low == "vp9_qsv" {
+                                args.extend(["-q:v".into(), val]);
                             } else if vc_low.ends_with("_qsv") {
                                 args.extend(["-global_quality".into(), val]);
                             } else if vc_low.ends_with("_videotoolbox") || vc_low.ends_with("_mf") {
@@ -1868,6 +1871,9 @@ fn build_ui(app: &adw::Application) {
                 if !vc.starts_with("copy") {
                     if is_hw {
                         let hw_ch = if ch_d.selected() > 0 && test_hw_chroma_works(&vc, ch_d.selected()) { ch_d.selected() } else { 0 };
+                        if vc_low == "vp9_qsv" && !ev.contains("-low_power") {
+                            args.extend(["-low_power".into(), "1".into()]);
+                        }
                         if vc_low.ends_with("_vulkan") {
                             if !ev.contains("-init_hw_device") {
                                 args.insert(0, "vulkan=vk:0".into());

@@ -25,6 +25,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.4.9-3" date="2026-12-02">
+      <description>
+        <p>Fixed Intel QuickSync VP9 (vp9_qsv) hardware encoding via automatic low-power VDENC (-low_power 1) and CQP quality mode (-q:v), alongside Extract Video Frames, curated codecs, color depth warnings, and full Flatpak QSV/VAAPI support.</p>
+      </description>
+    </release>
     <release version="0.4.9-2" date="2026-12-02">
       <description>
         <p>Added Extract Video Frames tool in Video tab, curated ready-to-use Video Codec list with Vulkan/ProRes/DNxHR support, explicit 10-bit/12-bit GPU color depth warnings, and full FFmpeg + Intel oneVPL QSV support in Flatpak.</p>

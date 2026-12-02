@@ -14,18 +14,15 @@ finish-args:
   - --filesystem=/run/media
   - --filesystem=/mnt
 modules:
-  - name: ffmpeg
-    buildsystem: autotools
-    config-opts:
-      - --disable-doc
-      - --disable-static
-      - --enable-shared
-      - --enable-gpl
-      - --enable-version3
+  - name: ffmpeg-static
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 bin/ffmpeg /app/bin/ffmpeg
+      - install -Dm755 bin/ffprobe /app/bin/ffprobe
     sources:
       - type: archive
-        url: https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz
-        sha256: 733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1
+        url: https://github.com
+        sha256: ecb39b6d8ca4d5abca4726c916a8d69b91b80f0031c2b36915c5f0f7dd6c13a7
 
   - name: ffmpeg-studio
     buildsystem: simple

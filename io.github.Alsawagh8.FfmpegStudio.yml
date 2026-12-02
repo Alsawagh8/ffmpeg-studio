@@ -17,6 +17,7 @@ modules:
   - name: ffmpeg-static
     buildsystem: simple
     build-commands:
+      - tar -xf ffmpeg-static.tar.xz --strip-components=1
       - install -Dm755 bin/ffmpeg /app/bin/ffmpeg
       - install -Dm755 bin/ffprobe /app/bin/ffprobe
     sources:

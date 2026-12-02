@@ -573,7 +573,14 @@ fn extract_video_thumbnails(video_path: &str) -> Vec<PathBuf> {
                 let st = new_std_cmd("ffmpeg")
                     .args(["-y", "-noaccurate_seek", "-skip_frame", "nokey", "-flags2", "fast", "-ss", &ts, "-i", video_path, "-threads", "1", "-an", "-sn", "-vframes", "1", "-vf", "scale=420:-2:flags=fast_bilinear,format=yuv420p", "-pix_fmt", "yuvj420p", "-q:v", "5", img_path.to_str().unwrap_or("")])
                     .status();
-                if st.map(|x| x.success()).unwrap_or(false) && img_path.exists() { Some(img_path) } else { None }
+                if st.map(|x| x.success()).unwrap_or(false) && img_path.exists() {
+                    Some(img_path)
+                } else {
+                    let st2 = new_std_cmd("ffmpeg")
+                        .args(["-y", "-noaccurate_seek", "-ss", &ts, "-i", video_path, "-threads", "2", "-an", "-sn", "-vframes", "1", "-vf", "scale=420:-2,format=yuv420p", "-pix_fmt", "yuvj420p", "-q:v", "5", img_path.to_str().unwrap_or("")])
+                        .status();
+                    if st2.map(|x| x.success()).unwrap_or(false) && img_path.exists() { Some(img_path) } else { None }
+                }
             }));
         }
         handles.into_iter().map(|h| h.join().unwrap_or(None)).collect()
@@ -1015,7 +1022,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.4.8-3")
+        .title("FFmpeg Studio v0.4.9")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -1061,7 +1068,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.4.8-3")
+                .version("0.4.9")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .website("https://github.com/Alsawagh8/ffmpeg-studio")
@@ -1086,7 +1093,7 @@ fn build_ui(app: &adw::Application) {
     let format_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
     let format_dropdown = make_dropdown(&caps.formats, true);
     format_dropdown.set_hexpand(true);
-    let format_help_btn = Button::with_label((if is_arabic_system() { "ℹ️ خيارات الصيغة" } else { "ℹ️ Format Options" }));
+    let format_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label(if is_arabic_system() { "خيارات الصيغة" } else { "Format Options" }).build()).build();
     format_row.append(&format_dropdown);
     format_row.append(&format_help_btn);
 
@@ -1181,7 +1188,7 @@ fn build_ui(app: &adw::Application) {
     });
     video_dropdown.set_factory(Some(&vd_fac));
     video_dropdown.set_hexpand(true);
-    let video_help_btn = Button::with_label((if is_arabic_system() { "ℹ️ خيارات الترميز" } else { "ℹ️ Codec Options" }));
+    let video_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label(if is_arabic_system() { "خيارات الترميز" } else { "Codec Options" }).build()).build();
     let trim_btn = Button::with_label(if is_ar { "✂️ قص الفيديو" } else { "✂️ Trim Video" });
     trim_btn.set_tooltip_text(Some(if is_ar { "فتح استوديو قص الفيديو بالثواني وأجزاء الثانية" } else { "Open precision Video Trim Studio" }));
     video_row.append(&video_dropdown);
@@ -1299,7 +1306,7 @@ fn build_ui(app: &adw::Application) {
     let audio_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
     let audio_dropdown = make_dropdown(&caps.audio_encoders, true);
     audio_dropdown.set_hexpand(true);
-    let audio_help_btn = Button::with_label((if is_arabic_system() { "ℹ️ خيارات الترميز" } else { "ℹ️ Codec Options" }));
+    let audio_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label(if is_arabic_system() { "خيارات الترميز" } else { "Codec Options" }).build()).build();
     audio_row.append(&audio_dropdown);
     audio_row.append(&audio_help_btn);
 
@@ -1322,7 +1329,7 @@ fn build_ui(app: &adw::Application) {
     let hb_bar = Box::builder().orientation(Orientation::Horizontal).spacing(6).build();
     let hb_all_btn = Button::with_label(if is_ar { "✅ كل التراكات" } else { "✅ All Tracks" });
     let hb_none_btn = Button::with_label(if is_ar { "🚫 إلغاء الكل" } else { "🚫 None" });
-    let hb_scan_btn = Button::with_label(if is_ar { "🔄 فحص التراكات" } else { "🔄 Scan Tracks" });
+    let hb_scan_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("view-refresh-symbolic").label(if is_ar { "فحص التراكات" } else { "Scan Tracks" }).build()).build();
     hb_bar.append(&hb_all_btn);
     hb_bar.append(&hb_none_btn);
     hb_bar.append(&hb_scan_btn);
@@ -1396,7 +1403,7 @@ fn build_ui(app: &adw::Application) {
     let vf_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
     let vf_dropdown = make_dropdown(&caps.video_filters, true);
     vf_dropdown.set_hexpand(true);
-    let vf_help_btn = Button::with_label((if is_arabic_system() { "ℹ️ شرح الفلتر" } else { "ℹ️ Filter Help" }));
+    let vf_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label(if is_arabic_system() { "شرح الفلتر" } else { "Filter Help" }).build()).build();
     let add_vf_btn = Button::with_label((if is_arabic_system() { "➕ إضافة" } else { "➕ Add" }));
     vf_row.append(&vf_dropdown);
     vf_row.append(&vf_help_btn);
@@ -1409,7 +1416,7 @@ fn build_ui(app: &adw::Application) {
     let af_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
     let af_dropdown = make_dropdown(&caps.audio_filters, true);
     af_dropdown.set_hexpand(true);
-    let af_help_btn = Button::with_label((if is_arabic_system() { "ℹ️ شرح الفلتر" } else { "ℹ️ Filter Help" }));
+    let af_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label(if is_arabic_system() { "شرح الفلتر" } else { "Filter Help" }).build()).build();
     let add_af_btn = Button::with_label((if is_arabic_system() { "➕ إضافة" } else { "➕ Add" }));
     af_row.append(&af_dropdown);
     af_row.append(&af_help_btn);
@@ -1474,6 +1481,102 @@ fn build_ui(app: &adw::Application) {
         });
     }
 
+    // --- Tab 6: Images Studio ---
+    let img_box = make_tab_box();
+    let img_file: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+    let img_top_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
+    let img_sel_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("document-open-symbolic").label(if is_ar { "اختر صورة للتعديل" } else { "Select Image" }).build()).build();
+    img_sel_btn.set_hexpand(true);
+    let img_batch_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("folder-open-symbolic").label(if is_ar { "تحويل مجلد صور كامل (Batch)" } else { "Batch Convert Folder" }).build()).build();
+    img_top_row.append(&img_sel_btn);
+    img_top_row.append(&img_batch_btn);
+    img_box.append(&img_top_row);
+
+    let img_prev_card = Box::builder().orientation(Orientation::Horizontal).spacing(12).css_classes(["card"]).build();
+    let img_pic = gtk::Picture::new();
+    img_pic.set_size_request(220, 140);
+    img_pic.set_can_shrink(true);
+    let img_info_lbl = Label::new(Some(if is_ar { "اختر صورة (PNG / JPG / WebP / AVIF / BMP / TIFF) لمعاينتها وتعديلها..." } else { "Select an image (PNG / JPG / WebP / AVIF / BMP / TIFF) to preview & convert..." }));
+    img_info_lbl.set_wrap(true);
+    img_info_lbl.set_hexpand(true);
+    img_info_lbl.set_xalign(0.0);
+    img_prev_card.append(&img_pic);
+    img_prev_card.append(&img_info_lbl);
+    img_box.append(&img_prev_card);
+
+    let img_fmt_dd = DropDown::new(Some(StringList::new(&if is_ar {
+        vec![
+            "WebP (عصري وخفيف - موصى به)",
+            "AVIF (أعلى ضغط وجودة)",
+            "AVIF HDR 10-bit (BT.2020 + PQ)",
+            "Radiance HDR (.hdr - ترميز hdr الأصلي)",
+            "OpenEXR (.exr - نطاق ديناميكي عالٍ)",
+            "JPEG / JPG (متوافق مع الجميع)",
+            "PNG (بدون فقدان جودة + شفافية)",
+            "BMP (غير مضغوط)",
+            "TIFF (احترافي للطباعة)",
+            "ICO (أيقونة 256×256)"
+        ]
+    } else {
+        vec![
+            "WebP (Modern & Lightweight)",
+            "AVIF (Ultra Compression)",
+            "AVIF HDR 10-bit (BT.2020 + PQ)",
+            "Radiance HDR (.hdr - Native hdr Codec)",
+            "OpenEXR (.exr - High Dynamic Range)",
+            "JPEG / JPG (Universal)",
+            "PNG (Lossless + Alpha)",
+            "BMP (Uncompressed)",
+            "TIFF (Print & Pro)",
+            "ICO (Windows Icon 256x256)"
+        ]
+    })), gtk::Expression::NONE);
+
+    let img_q_scale = gtk::Scale::with_range(Orientation::Horizontal, 10.0, 100.0, 5.0);
+    img_q_scale.set_value(85.0);
+    img_q_scale.set_draw_value(true);
+    img_q_scale.set_hexpand(true);
+    let img_q_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
+    img_q_row.append(&Label::new(Some(if is_ar { "الجودة (%):" } else { "Quality (%):" })));
+    img_q_row.append(&img_q_scale);
+
+    let img_size_dd = DropDown::new(Some(StringList::new(&if is_ar {
+        vec!["الأبعاد الأصلية (بدون تغيير)", "4K (عرض 3840px)", "Full HD (عرض 1920px)", "HD (عرض 1280px)", "نصف الحجم (50%)", "ربع الحجم (25%)", "مخصص (أدخل العرض/الارتفاع)"]
+    } else {
+        vec!["Original Size (No Resize)", "4K (3840px width)", "Full HD (1920px width)", "HD (1280px width)", "Half Size (50%)", "Quarter Size (25%)", "Custom (Enter W / H)"]
+    })), gtk::Expression::NONE);
+    let img_w_entry = Entry::builder().placeholder_text(if is_ar { "العرض (مثال: 1920 أو -2)" } else { "Width (e.g. 1920 or -2)" }).build();
+    let img_h_entry = Entry::builder().placeholder_text(if is_ar { "الارتفاع (مثال: 1080 أو -2)" } else { "Height (e.g. 1080 or -2)" }).build();
+    let img_wh_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).homogeneous(true).build();
+    img_wh_row.append(&img_w_entry);
+    img_wh_row.append(&img_h_entry);
+    img_wh_row.set_visible(false);
+
+    let img_rot_dd = DropDown::new(Some(StringList::new(&if is_ar {
+        vec!["التدوير والقلب: بدون تغيير", "تدوير 90° يمين", "تدوير 90° يسار", "تدوير 180°", "قلب أفقي (مرآة)", "قلب عمودي"]
+    } else {
+        vec!["Rotate / Flip: None", "Rotate 90° Clockwise", "Rotate 90° Counter-Clockwise", "Rotate 180°", "Flip Horizontal", "Flip Vertical"]
+    })), gtk::Expression::NONE);
+
+    let img_fx_dd = DropDown::new(Some(StringList::new(&if is_ar {
+        vec!["تحسين الألوان: بدون فلتر", "زيادة الحدة والوضوح (Sharpen)", "تحسين التباين والسطوع (Contrast+)", "أبيض وأسود كلاسيكي (Grayscale)", "ألوان دافئة سينمائية (Warm)"]
+    } else {
+        vec!["Color Enhance: None", "Sharpen Details", "Boost Contrast & Brightness", "Classic Grayscale", "Warm Cinematic Tone"]
+    })), gtk::Expression::NONE);
+
+    img_box.append(&Label::new(Some(if is_ar { "صيغة الصورة الناتجة:" } else { "Output Image Format:" })));
+    img_box.append(&img_fmt_dd);
+    img_box.append(&img_q_row);
+    img_box.append(&Label::new(Some(if is_ar { "تغيير الأبعاد والحجم:" } else { "Resize & Dimensions:" })));
+    img_box.append(&img_size_dd);
+    img_box.append(&img_wh_row);
+    let img_tr_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).homogeneous(true).build();
+    img_tr_row.append(&img_rot_dd);
+    img_tr_row.append(&img_fx_dd);
+    img_box.append(&img_tr_row);
+
+    view_stack.add_titled_with_icon(&wrap_in_scroll(&img_box), Some("images"), if is_ar { "الصور" } else { "Images" }, "image-x-generic-symbolic");
+
     // --- Bottom Action Bar ---
     let bottom_box = Box::builder()
         .orientation(Orientation::Vertical)
@@ -1501,7 +1604,7 @@ fn build_ui(app: &adw::Application) {
     status_label.set_wrap(true);
 
     let buttons_row = Box::builder().orientation(Orientation::Horizontal).spacing(12).build();
-    let build_cmd_btn = Button::with_label((if is_arabic_system() { "🔄 تحديث الأمر من الحقول" } else { "🔄 Refresh Command" }));
+    let build_cmd_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("view-refresh-symbolic").label(if is_arabic_system() { "تحديث الأمر من الحقول" } else { "Refresh Command" }).build()).build();
     let convert_btn = Button::with_label((if is_arabic_system() { "🚀 بدء التحويل" } else { "🚀 Start Encoding" }));
     convert_btn.add_css_class("suggested-action");
     let cancel_btn = Button::with_label((if is_arabic_system() { "🛑 إيقاف" } else { "🛑 Cancel" }));
@@ -1888,16 +1991,112 @@ fn build_ui(app: &adw::Application) {
     };
 
     // --- Live Command Preview Auto-Update ---
-    let refresh_preview = {
-        let ba = build_args.clone();
-        let ce = cmd_entry.clone();
-        move || {
-            if let Some(a) = ba() {
-                ce.set_text(&format_cmd_preview(&a));
+    let build_img_args = {
+        let if_c = img_file.clone(); let fmt_c = img_fmt_dd.clone(); let q_c = img_q_scale.clone();
+        let sz_c = img_size_dd.clone(); let w_c = img_w_entry.clone(); let h_c = img_h_entry.clone();
+        let rot_c = img_rot_dd.clone(); let fx_c = img_fx_dd.clone();
+        Rc::new(move |override_in: Option<&str>, out_dir: Option<&std::path::Path>| -> Option<Vec<String>> {
+            let in_p = if let Some(p) = override_in { p.to_string() } else { if_c.borrow().clone()? };
+            let f_idx = fmt_c.selected();
+            let ext = match f_idx { 0 => "webp", 1 | 2 => "avif", 3 => "hdr", 4 => "exr", 5 => "jpg", 6 => "png", 7 => "bmp", 8 => "tiff", _ => "ico" };
+            let src_path = std::path::Path::new(&in_p);
+            let stem = src_path.file_stem().and_then(|x| x.to_str()).unwrap_or("image");
+            let base_dir = out_dir.unwrap_or_else(|| src_path.parent().unwrap_or_else(|| std::path::Path::new(".")));
+            let out_p = { let mut p = base_dir.join(format!("{}.{}", stem, ext)); let mut n = 1; while p.exists() { p = base_dir.join(format!("{}({}).{}", stem, n, ext)); n += 1; } p.to_string_lossy().to_string() };
+            let mut vfs: Vec<String> = Vec::new();
+            match sz_c.selected() {
+                1 => vfs.push("scale=3840:-2".into()), 2 => vfs.push("scale=1920:-2".into()), 3 => vfs.push("scale=1280:-2".into()),
+                4 => vfs.push("scale=iw/2:ih/2".into()), 5 => vfs.push("scale=iw/4:ih/4".into()),
+                6 => {
+                    let wt = w_c.text().trim().to_string(); let ht = h_c.text().trim().to_string();
+                    vfs.push(format!("scale={}:{}", if wt.is_empty() { "-2" } else { &wt }, if ht.is_empty() { "-2" } else { &ht }));
+                }
+                _ => {}
             }
+            if f_idx == 9 { vfs.push("scale=256:256:force_original_aspect_ratio=decrease".into()); }
+            match rot_c.selected() { 1 => vfs.push("transpose=1".into()), 2 => vfs.push("transpose=2".into()), 3 => vfs.push("hflip,vflip".into()), 4 => vfs.push("hflip".into()), 5 => vfs.push("vflip".into()), _ => {} }
+            match fx_c.selected() { 1 => vfs.push("unsharp=5:5:1.0:5:5:0.0".into()), 2 => vfs.push("eq=contrast=1.15:brightness=0.03:saturation=1.1".into()), 3 => vfs.push("hue=s=0".into()), 4 => vfs.push("colorbalance=rs=0.06:gs=0.02:bs=-0.06".into()), _ => {} }
+            let mut args = vec!["-y".into(), "-hide_banner".into(), "-i".into(), in_p];
+            if vfs.is_empty() && matches!(f_idx, 0 | 1 | 2) { vfs.push("scale=trunc(iw/2)*2:trunc(ih/2)*2".into()); }
+            if !vfs.is_empty() { args.push("-vf".into()); args.push(vfs.join(",")); }
+            let q = q_c.value() as i32;
+            match f_idx {
+                0 => { args.extend(["-c:v".into(), "libwebp".into(), "-quality".into(), q.to_string()]); }
+                1 => { args.extend(["-c:v".into(), "libsvtav1".into(), "-crf".into(), (63 - (q * 50 / 100)).clamp(10, 63).to_string(), "-frames:v".into(), "1".into()]); }
+                2 => { args.extend(["-c:v".into(), "libsvtav1".into(), "-pix_fmt".into(), "yuv420p10le".into(), "-color_primaries".into(), "bt2020".into(), "-color_trc".into(), "smpte2084".into(), "-colorspace".into(), "bt2020nc".into(), "-crf".into(), (63 - (q * 50 / 100)).clamp(10, 63).to_string(), "-frames:v".into(), "1".into()]); }
+                3 => { args.extend(["-c:v".into(), "hdr".into(), "-frames:v".into(), "1".into()]); }
+                4 => { args.extend(["-c:v".into(), "exr".into(), "-frames:v".into(), "1".into()]); }
+                5 => { args.extend(["-q:v".into(), ((100 - q) * 30 / 100 + 1).clamp(1, 31).to_string()]); }
+                6 => { args.extend(["-compression_level".into(), "6".into()]); }
+                9 => { args.extend(["-frames:v".into(), "1".into()]); }
+                _ => {}
+            }
+            args.push(out_p);
+            Some(args)
+        })
+    };
+    let refresh_preview = {
+        let ba = build_args.clone(); let bia = build_img_args.clone(); let vs_c = view_stack.clone(); let ce = cmd_entry.clone();
+        move || {
+            if vs_c.visible_child_name().as_deref() == Some("images") {
+                if let Some(a) = bia(None, None) { ce.set_text(&format_cmd_preview(&a)); }
+            } else if let Some(a) = ba() { ce.set_text(&format_cmd_preview(&a)); }
         }
     };
 
+    {
+        let rp = refresh_preview.clone(); view_stack.connect_visible_child_name_notify(move |_| rp());
+        let rp1 = refresh_preview.clone(); img_fmt_dd.connect_selected_notify(move |_| rp1());
+        let rp2 = refresh_preview.clone(); let wh_r = img_wh_row.clone();
+        img_size_dd.connect_selected_notify(move |dd| { wh_r.set_visible(dd.selected() == 6); rp2(); });
+        let rp3 = refresh_preview.clone(); img_rot_dd.connect_selected_notify(move |_| rp3());
+        let rp4 = refresh_preview.clone(); img_fx_dd.connect_selected_notify(move |_| rp4());
+        let rp5 = refresh_preview.clone(); img_q_scale.connect_value_changed(move |_| rp5());
+        let rp6 = refresh_preview.clone(); img_w_entry.connect_changed(move |_| rp6());
+        let rp7 = refresh_preview.clone(); img_h_entry.connect_changed(move |_| rp7());
+        let win_i = window.clone(); let if_s = img_file.clone(); let pic_i = img_pic.clone(); let info_i = img_info_lbl.clone(); let rp_i = refresh_preview.clone();
+        img_sel_btn.connect_clicked(move |_| {
+            let dlg = gtk::FileDialog::builder().title(if is_ar { "اختر صورة" } else { "Select Image" }).build();
+            let filter = gtk::FileFilter::new();
+            for ext in ["png","jpg","jpeg","webp","avif","bmp","tiff","tif","gif","heic","PNG","JPG","JPEG","WEBP","AVIF"] { filter.add_suffix(ext); }
+            let filters = gio::ListStore::new::<gtk::FileFilter>(); filters.append(&filter); dlg.set_filters(Some(&filters));
+            let if_c = if_s.clone(); let pic_c = pic_i.clone(); let info_c = info_i.clone(); let rp_c = rp_i.clone();
+            dlg.open(Some(&win_i), gio::Cancellable::NONE, move |res| {
+                if let Ok(Some(p)) = res.map(|f| f.path()) {
+                    let p_str = p.to_string_lossy().to_string(); *if_c.borrow_mut() = Some(p_str.clone()); pic_c.set_filename(Some(&p));
+                    let sz_kb = std::fs::metadata(&p).map(|m| m.len() / 1024).unwrap_or(0);
+                    let probe = new_std_cmd("ffprobe").args(["-v","error","-select_streams","v:0","-show_entries","stream=width,height,codec_name","-of","csv=p=0",&p_str]).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+                    info_c.set_text(&format!("🖼️ {}
+📐 {}  |  💾 {} KB", p.file_name().and_then(|n| n.to_str()).unwrap_or(""), if probe.is_empty() { "Image".into() } else { probe }, sz_kb));
+                    rp_c();
+                }
+            });
+        });
+        let win_b = window.clone(); let bia_b = build_img_args.clone(); let pb_b = progress_bar.clone(); let st_b = status_label.clone(); let sel_f_batch = selected_file.clone();
+        img_batch_btn.connect_clicked(move |_| {
+            let dlg = gtk::FileDialog::builder().title(if is_ar { "اختر مجلد الصور للتحويل الجماعي" } else { "Select Folder for Batch Conversion" }).build();
+            let bia = bia_b.clone(); let pb = pb_b.clone(); let st = st_b.clone(); let sf_c = sel_f_batch.clone();
+            dlg.select_folder(Some(&win_b), gio::Cancellable::NONE, move |res| {
+                if let Ok(Some(dir)) = res.map(|f| f.path()) {
+                    let imgs: Vec<_> = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().and_then(|x| x.to_str()).map(|ext| ["png","jpg","jpeg","webp","avif","bmp","tiff","tif"].contains(&ext.to_lowercase().as_str())).unwrap_or(false)).collect();
+                    if imgs.is_empty() { st.set_text(if is_ar { "⚠️ لم يتم العثور على صور داخل هذا المجلد." } else { "⚠️ No supported images found in this folder." }); return; }
+                    let out_dir = dir.join("FFmpegStudio_Converted"); let _ = std::fs::create_dir_all(&out_dir); if let Ok(mut sf) = sf_c.try_borrow_mut() { *sf = Some(out_dir.join("index.png").to_string_lossy().to_string()); }
+                    let jobs: Vec<_> = imgs.iter().filter_map(|p| bia(Some(&p.to_string_lossy()), Some(&out_dir))).collect();
+                    let total = jobs.len(); let (tx, rx) = std::sync::mpsc::channel::<(usize, usize)>();
+                    std::thread::spawn(move || { for (i, args) in jobs.into_iter().enumerate() { let _ = new_std_cmd("ffmpeg").args(&args).status(); let _ = tx.send((i + 1, total)); } });
+                    pb.set_fraction(0.0); st.set_text(if is_ar { "⏳ جاري تحويل مجلد الصور..." } else { "⏳ Batch converting images..." });
+                    glib::timeout_add_local(Duration::from_millis(60), move || {
+                        while let Ok((done, tot)) = rx.try_recv() {
+                            pb.set_fraction(done as f64 / tot.max(1) as f64); pb.set_text(Some(&format!("{:.0}%", (done as f64 / tot.max(1) as f64) * 100.0)));
+                            st.set_text(&format!("🖼️ {} / {} {}", done, tot, if is_ar { "تم تحويله إلى مجلد FFmpegStudio_Converted" } else { "converted into FFmpegStudio_Converted" }));
+                            if done >= tot { return glib::ControlFlow::Break; }
+                        }
+                        glib::ControlFlow::Continue
+                    });
+                }
+            });
+        });
+    }
     *late_refresh.borrow_mut() = Some(Rc::new(refresh_preview.clone()));
 
     // --- Dynamic Encoder Preset Switching ---
@@ -2060,7 +2259,7 @@ fn build_ui(app: &adw::Application) {
             root.append(&pre_row);
             let act_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).homogeneous(true).build();
             let apply_b = Button::with_label(if is_ar { "✅ اعتماد القص" } else { "✅ Apply Trim" }); apply_b.add_css_class("suggested-action");
-            let clear_b = Button::with_label(if is_ar { "🔄 إلغاء القص" } else { "🔄 Clear Trim" });
+            let clear_b = Button::builder().child(&adw::ButtonContent::builder().icon_name("view-refresh-symbolic").label(if is_ar { "إلغاء القص" } else { "Clear Trim" }).build()).build();
             act_row.append(&apply_b); act_row.append(&clear_b); root.append(&act_row);
             {
                 let sv = st_val.clone(); let ev = en_val.clone(); let tse = ts_e.clone(); let tee = te_e.clone(); let tbc = tb_c.clone(); let rpc = rp_t.clone(); let d_c = dlg.clone();
@@ -2263,10 +2462,21 @@ fn build_ui(app: &adw::Application) {
 
     let drop_target = gtk::DropTarget::new(gio::File::static_type(), gdk::DragAction::COPY);
     let set_file_dnd = set_file_handler.clone();
+    let vs_dnd = view_stack.clone(); let if_dnd = img_file.clone(); let pic_dnd = img_pic.clone(); let info_dnd = img_info_lbl.clone(); let rp_dnd = refresh_preview.clone();
     drop_target.connect_drop(move |_, value, _, _| {
         if let Ok(file) = value.get::<gio::File>() {
             if let Some(path) = file.path() {
-                set_file_dnd(path.to_string_lossy().to_string());
+                let p_str = path.to_string_lossy().to_string();
+                if vs_dnd.visible_child_name().as_deref() == Some("images") {
+                    *if_dnd.borrow_mut() = Some(p_str.clone());
+                    pic_dnd.set_filename(Some(&path));
+                    let sz_kb = std::fs::metadata(&path).map(|m| m.len() / 1024).unwrap_or(0);
+                    let probe = new_std_cmd("ffprobe").args(["-v","error","-select_streams","v:0","-show_entries","stream=width,height,codec_name","-of","csv=p=0",&p_str]).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+                    info_dnd.set_text(&format!("🖼️ {}\n📐 {}  |  💾 {} KB", path.file_name().and_then(|n| n.to_str()).unwrap_or(""), if probe.is_empty() { "Image".into() } else { probe }, sz_kb));
+                    rp_dnd();
+                } else {
+                    set_file_dnd(p_str);
+                }
                 return true;
             }
         }
@@ -2466,7 +2676,7 @@ fn build_ui(app: &adw::Application) {
                             if total_dur > 0.0 {
                                 let ratio = (cur / total_dur).clamp(0.0, 1.0);
                                 let msg = if is_arabic_system() {
-                                    format!("التقدم: {:.1}% ({:02}:{:02} / {:02}:{:02}){}", ratio * 100.0, (cur as u64)/60, (cur as u64)%60, (total_dur as u64)/60, (total_dur as u64)%60, sp_txt)
+                                    format!("التقدم: {:.1}% (\u{2066}{:02}:{:02} / {:02}:{:02}\u{2069}){}", ratio * 100.0, (cur as u64)/60, (cur as u64)%60, (total_dur as u64)/60, (total_dur as u64)%60, sp_txt)
                                 } else {
                                     format!("Progress: {:.1}% ({:02}:{:02} / {:02}:{:02}){}", ratio * 100.0, (cur as u64)/60, (cur as u64)%60, (total_dur as u64)/60, (total_dur as u64)%60, sp_txt)
                                 };

@@ -11,6 +11,8 @@ finish-args:
   - --socket=fallback-x11
   - --device=dri
   - --filesystem=home
+  - --filesystem=/run/media
+  - --filesystem=/mnt
 modules:
   - name: ffmpeg
     buildsystem: autotools

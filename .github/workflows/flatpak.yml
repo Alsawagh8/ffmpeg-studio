@@ -22,11 +22,10 @@ jobs:
       - name: Install Rust SDK Extension
         run: flatpak install -y --noninteractive flathub org.freedesktop.Sdk.Extension.rust-stable//25.08
 
-      - name: Download latest FFmpeg 8.x GPL archive
+      - name: Download FFmpeg 8.x GPL static build
         run: |
-          curl -sL https://github.com -o ffmpeg-static.tar.xz
-          SHA=$(sha256sum ffmpeg-static.tar.xz | awk '{print $1}')
-          sed -i "s|url: https://github.com.*|path: ffmpeg-static.tar.xz|; s|sha256: [0-9a-f]\{64\}|sha256: $SHA|" io.github.Alsawagh8.FfmpegStudio.yml
+          curl -fSL "https://github.comFFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz" -o ffmpeg-static.tar.xz
+          tar -tf ffmpeg-static.tar.xz | head -n 5
 
       - name: Build Flatpak bundle
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6

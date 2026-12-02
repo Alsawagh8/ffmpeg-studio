@@ -20,9 +20,8 @@ modules:
       - install -Dm755 bin/ffmpeg /app/bin/ffmpeg
       - install -Dm755 bin/ffprobe /app/bin/ffprobe
     sources:
-      - type: archive
-        url: https://github.com
-        sha256: ecb39b6d8ca4d5abca4726c916a8d69b91b80f0031c2b36915c5f0f7dd6c13a7
+      - type: file
+        path: ffmpeg-static.tar.xz
 
   - name: ffmpeg-studio
     buildsystem: simple

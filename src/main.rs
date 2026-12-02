@@ -37,6 +37,7 @@ fn is_known_hw_encoder(name: &str) -> bool {
         || name.ends_with("_qsv")
         || name.ends_with("_vaapi")
         || name.ends_with("_videotoolbox")
+        || matches!(name, "h264_vulkan" | "hevc_vulkan" | "av1_vulkan")
 }
 
 fn test_hw_encoder_works(name: &str) -> bool {
@@ -45,6 +46,13 @@ fn test_hw_encoder_works(name: &str) -> bool {
     if cfg!(target_os = "linux") && name.ends_with("_vaapi") {
         cmd.args([
             "-vaapi_device", "/dev/dri/renderD128",
+            "-f", "lavfi", "-i", "color=black:s=256x256:d=0.1",
+            "-vf", "format=nv12,hwupload",
+            "-c:v", name, "-f", "null", "-",
+        ]);
+    } else if name.ends_with("_vulkan") {
+        cmd.args([
+            "-init_hw_device", "vulkan=vk:0", "-filter_hw_device", "vk",
             "-f", "lavfi", "-i", "color=black:s=256x256:d=0.1",
             "-vf", "format=nv12,hwupload",
             "-c:v", name, "-f", "null", "-",
@@ -66,7 +74,9 @@ fn test_hw_encoder_works(name: &str) -> bool {
 }
 
 fn format_hw_encoder_label(name: &str) -> String {
-    let tag = if name.ends_with("_vaapi") {
+    let tag = if name.ends_with("_vulkan") {
+        " (Vulkan GPU)"
+    } else if name.ends_with("_vaapi") {
         " (AMD/Intel GPU)"
     } else if name.ends_with("_amf") {
         " (AMD GPU)"
@@ -211,7 +221,7 @@ impl FfmpegCapabilities {
             .or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))?;
         let lang = if is_arabic_system() { "ar" } else { "en" };
-        Some(base.join(format!("ffmpeg-studio-caps-{}-v3.cache", lang)))
+        Some(base.join(format!("ffmpeg-studio-caps-{}-v5.cache", lang)))
     }
 
     fn detect() -> Self {
@@ -286,14 +296,10 @@ impl FfmpegCapabilities {
                 {
                     if let Some(name) = trimmed[7..].split_whitespace().next() {
                         let low = name.to_lowercase();
-                        if ["png","apng","mjpeg","ljpeg","jpegls","jpeg2000","libopenjpeg","webp","libwebp","libwebp_anim","gif","bmp","tiff","targa","pcx","ppm","pgm","pbm","pam","pfm","phm","qoi","sgi","sunrast","xbm","xwd","yuv4","v210","v308","v408","v410","ayuv","r10k","r210","rawvideo","wrapped_avframe","fits","exr","dpx","hdr","wbmp","alias_pix","brender_pix","ptx","pictor","vnull","mjpeg_vaapi","mjpeg_qsv"].contains(&low.as_str()) {
-                            continue;
-                        }
+                        if low.ends_with("_v4l2m2m") || low.contains("mjpeg") { continue; }
                         if is_known_hw_encoder(name) {
-                            if test_hw_encoder_works(name) {
-                                video_encoders.push(format_hw_encoder_label(name));
-                            }
-                        } else {
+                            if test_hw_encoder_works(name) { video_encoders.push(format_hw_encoder_label(name)); }
+                        } else if ["libsvtav1","libaom-av1","librav1e","libx265","libkvazaar","libx264","libx264rgb","libopenh264","libvpx-vp9","libvpx","prores","prores_ks","prores_aw","dnxhd","ffv1"].contains(&low.as_str()) {
                             sw_video_encoders.push(name.to_string());
                         }
                     }
@@ -306,6 +312,8 @@ impl FfmpegCapabilities {
                     }
                 }
             }
+            let pref_order = ["libsvtav1","libaom-av1","librav1e","libx265","libkvazaar","libx264","libx264rgb","libopenh264","libvpx-vp9","libvpx","prores","prores_ks","prores_aw","dnxhd","ffv1"];
+            sw_video_encoders.sort_by_key(|x| pref_order.iter().position(|&p| p == x.as_str()).unwrap_or(99));
             video_encoders.extend(sw_video_encoders);
         }
 
@@ -1305,6 +1313,50 @@ fn build_ui(app: &adw::Application) {
 
     video_box.append(&Label::new(Some((if is_arabic_system() { "خيارات فيديو مخصصة:" } else { "Custom Video Flags:" }))));
     video_box.append(&extra_v_args);
+
+    let vframes_sep = gtk::Separator::new(Orientation::Horizontal);
+    vframes_sep.set_margin_top(8);
+    video_box.append(&vframes_sep);
+    let vframes_lbl = Label::builder().label(if is_ar { "📸 استخراج صور من الفيديو (Extract Video Frames)" } else { "📸 Extract Video Frames" }).xalign(0.0).build();
+    vframes_lbl.add_css_class("heading");
+    video_box.append(&vframes_lbl);
+
+    let vf_mode_dd = DropDown::from_strings(if is_ar {
+        &["لقطة واحدة عند وقت محدد", "لقطة كل X ثانية", "لقطات تغيّر المشهد تلقائياً"]
+    } else {
+        &["Single Frame at Timestamp", "1 Frame Every N Seconds", "Scene Change Keyframes"]
+    });
+    vf_mode_dd.set_hexpand(true);
+    let vf_val_en = Entry::builder().text("00:00:05").placeholder_text(if is_ar { "الوقت (00:01:30) أو الثواني (5)" } else { "Timestamp (00:01:30) or Seconds (5)" }).width_chars(14).build();
+    let vf_fmt_dd = DropDown::from_strings(&["JPEG", "PNG", "WebP", "AVIF"]);
+    let vf_res_dd = DropDown::from_strings(if is_ar {
+        &["الأبعاد: 1080p (سريع)", "الأبعاد: 720p (خفيف جداً)", "الأبعاد: أصلية (Original)"]
+    } else {
+        &["Size: 1080p (Fast)", "Size: 720p (Ultra-Light)", "Size: Original"]
+    });
+    let vf_extract_btn = Button::builder().label(if is_ar { "استخراج الصور الآن" } else { "Extract Frames Now" }).build();
+    vf_extract_btn.add_css_class("suggested-action");
+
+    {
+        let ve_m = vf_val_en.clone();
+        vf_mode_dd.connect_selected_notify(move |dd| {
+            match dd.selected() {
+                0 => ve_m.set_text("00:00:05"),
+                1 => ve_m.set_text("5"),
+                _ => ve_m.set_text("0.35"),
+            }
+        });
+    }
+    let vf_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
+    vf_row.append(&vf_mode_dd);
+    vf_row.append(&vf_val_en);
+    vf_row.append(&vf_fmt_dd);
+    vf_row.append(&vf_res_dd);
+    vf_row.append(&vf_extract_btn);
+    video_box.append(&vf_row);
+
+
+
     view_stack.add_titled_with_icon(&wrap_in_scroll(&video_box), Some("video"), (if is_arabic_system() { "الفيديو" } else { "Video" }), "video-x-generic-symbolic");
 
     // --- Tab 3: Audio ---
@@ -1754,7 +1806,14 @@ fn build_ui(app: &adw::Application) {
                                 if vb_val.is_empty() { args.extend(["-b:v".into(), "0".into()]); }
                             } else if ["mpeg2video","mpeg4","libxvid","libtheora","wmv1","wmv2","flv","h263","h263p"].contains(&vc_low.as_str()) {
                                 args.extend(["-q:v".into(), val.parse::<u32>().unwrap_or(4).clamp(1, 31).to_string()]);
-                            } else if vc_low.starts_with("prores") || ["dnxhd","ffv1","utvideo","huffyuv","ffvhuff","magicyuv","cfhd"].contains(&vc_low.as_str()) {
+                            } else if vc_low.starts_with("prores") {
+                                if !ev_en.text().contains("-profile") { args.extend(["-profile:v".into(), "3".into()]); }
+                                if !ev_en.text().contains("-pix_fmt") { args.extend(["-pix_fmt".into(), "yuv422p10le".into()]); }
+                            } else if vc_low == "dnxhd" {
+                                if !ev_en.text().contains("-profile") { args.extend(["-profile:v".into(), "dnxhr_hq".into()]); }
+                                if !ev_en.text().contains("-pix_fmt") { args.extend(["-pix_fmt".into(), "yuv422p".into()]); }
+                            } else if vc_low == "ffv1" {
+                                if !ev_en.text().contains("-level") { args.extend(["-level".into(), "3".into(), "-g".into(), "1".into()]); }
                             } else {
                                 args.extend(["-crf".into(), val]);
                             }
@@ -1809,8 +1868,22 @@ fn build_ui(app: &adw::Application) {
                 if !vc.starts_with("copy") {
                     if is_hw {
                         let hw_ch = if ch_d.selected() > 0 && test_hw_chroma_works(&vc, ch_d.selected()) { ch_d.selected() } else { 0 };
-                        if vc_low.ends_with("_vaapi") {
-                            if !ev.contains("-profile") && (vc_low.contains("hevc") || vc_low.contains("265")) {
+                        if vc_low.ends_with("_vulkan") {
+                            if !ev.contains("-init_hw_device") {
+                                args.insert(0, "vulkan=vk:0".into());
+                                args.insert(0, "-init_hw_device".into());
+                                args.extend(["-filter_hw_device".into(), "vk".into()]);
+                            }
+                            let vk_fmt = if want_10bit { "format=p010,hwupload" } else { "format=nv12,hwupload" };
+                            if let Some(vf_idx) = args.iter().position(|x| x == "-vf") {
+                                if let Some(existing_vf) = args.get_mut(vf_idx + 1) {
+                                    if !existing_vf.contains("hwupload") { *existing_vf = format!("{},{}", existing_vf, vk_fmt); }
+                                }
+                            } else if !ev.contains("-vf") {
+                                args.extend(["-vf".into(), vk_fmt.into()]);
+                            }
+                        } else if vc_low.ends_with("_vaapi") {
+                            if !ev_en.text().contains("-profile") && (vc_low.contains("hevc") || vc_low.contains("265")) {
                                 if hw_ch > 0 { args.extend(["-profile:v".into(), "rext".into()]); }
                                 else if want_10bit { args.extend(["-profile:v".into(), "main10".into()]); }
                             }
@@ -1823,7 +1896,7 @@ fn build_ui(app: &adw::Application) {
                                 args.extend(["-vf".into(), vaapi_fmt.into()]);
                             }
                         } else if vc_low != "h264_amf" {
-                            if !ev.contains("-profile") {
+                            if !ev_en.text().contains("-profile") {
                                 if vc_low.contains("hevc") || vc_low.contains("265") {
                                     if hw_ch > 0 { args.extend(["-profile:v".into(), "rext".into()]); }
                                     else if want_10bit { args.extend(["-profile:v".into(), "main10".into()]); }
@@ -1832,13 +1905,13 @@ fn build_ui(app: &adw::Application) {
                                     else if want_10bit { args.extend(["-profile:v".into(), "high10".into()]); }
                                 }
                             }
-                            if !ev.contains("-pix_fmt") {
+                            if !ev_en.text().contains("-pix_fmt") {
                                 if hw_ch == 1 { args.extend(["-pix_fmt".into(), "y210le".into()]); }
                                 else if hw_ch == 2 { args.extend(["-pix_fmt".into(), if want_10bit { "yuv444p16le" } else { "yuv444p" }.into()]); }
                                 else if want_10bit { args.extend(["-pix_fmt".into(), "p010le".into()]); }
                             }
                         }
-                    } else if !ev.contains("-pix_fmt") {
+                    } else if !ev_en.text().contains("-pix_fmt") {
                         let ch_sub = if vc_low.contains("svtav1") { "420" } else { match ch_d.selected() { 1 => "422", 2 => "444", _ => "420" } };
                         if vc_low.starts_with("prores") {
                             args.extend(["-pix_fmt".into(), if ch_sub == "444" { "yuva444p10le" } else { "yuv422p10le" }.into()]);
@@ -2078,6 +2151,123 @@ fn build_ui(app: &adw::Application) {
                 }
             });
         });
+    {
+        let (sel_f, md_d, val_e, fmt_d, res_d, pb_v, st_v) = (
+            selected_file.clone(), vf_mode_dd.clone(), vf_val_en.clone(),
+            vf_fmt_dd.clone(), vf_res_dd.clone(), progress_bar.clone(), status_label.clone()
+        );
+        vf_extract_btn.connect_clicked(move |_| {
+            let Some(inp) = sel_f.borrow().clone() else {
+                st_v.set_text(if is_ar { "⚠️ اختر ملف فيديو أولاً من تبويب الملف والصيغة." } else { "⚠️ Please select a video file first." });
+                return;
+            };
+            let p = Path::new(&inp);
+            let stem = p.file_stem().and_then(|x| x.to_str()).unwrap_or("video");
+            let out_dir = p.parent().unwrap_or_else(|| Path::new(".")).join(format!("{}_Frames", stem));
+            let _ = std::fs::create_dir_all(&out_dir);
+
+            let ext = match fmt_d.selected() { 1 => "png", 2 => "webp", 3 => "avif", _ => "jpg" };
+            let scale_flt = match res_d.selected() {
+                0 => Some("scale=-2:'min(1080,ih)':flags=bilinear"),
+                1 => Some("scale=-2:'min(720,ih)':flags=bilinear"),
+                _ => None,
+            };
+            let mode = md_d.selected();
+            let raw_val = val_e.text().trim().to_string();
+            let mut fargs: Vec<String> = vec!["-y".into(), "-hwaccel".into(), "auto".into(), "-threads".into(), "3".into()];
+            let out_pattern = if mode == 0 {
+                let ts = if raw_val.is_empty() { "00:00:05".to_string() } else { raw_val };
+                fargs.extend(["-ss".into(), ts.clone(), "-i".into(), inp.clone(), "-frames:v".into(), "1".into()]);
+                if let Some(sc) = scale_flt { fargs.extend(["-vf".into(), sc.into()]); }
+                out_dir.join(format!("frame_{}.{}", ts.replace(':', "-"), ext)).to_string_lossy().to_string()
+            } else if mode == 1 {
+                let sec: f64 = raw_val.parse::<f64>().unwrap_or(5.0).max(0.1);
+                let vf_s = match scale_flt { Some(sc) => format!("fps=1/{},{}", sec, sc), None => format!("fps=1/{}", sec) };
+                fargs.extend(["-i".into(), inp.clone(), "-vf".into(), vf_s]);
+                out_dir.join(format!("frame_%04d.{}", ext)).to_string_lossy().to_string()
+            } else {
+                let thr: f64 = raw_val.parse::<f64>().unwrap_or(0.35).clamp(0.05, 0.95);
+                let vf_s = match scale_flt { Some(sc) => format!("select='gt(scene,{})',{}", thr, sc), None => format!("select='gt(scene,{})'", thr) };
+                fargs.extend(["-i".into(), inp.clone(), "-vf".into(), vf_s, "-fps_mode".into(), "vfr".into()]);
+                out_dir.join(format!("scene_%04d.{}", ext)).to_string_lossy().to_string()
+            };
+            if ext == "jpg" { fargs.extend(["-q:v".into(), "2".into()]); }
+            else if ext == "png" { fargs.extend(["-compression_level".into(), "3".into()]); }
+            else if ext == "webp" { fargs.extend(["-quality".into(), "90".into()]); }
+            else if ext == "avif" { fargs.extend(["-crf".into(), "22".into(), "-pix_fmt".into(), "yuv420p".into()]); }
+            fargs.push(out_pattern);
+
+            st_v.set_text(if is_ar { "⏳ جاري استخراج صور الفيديو..." } else { "⏳ Extracting video frames..." });
+            pb_v.set_fraction(0.25);
+
+            let (tx, rx) = std::sync::mpsc::channel::<Result<usize, String>>();
+            let out_dir_bg = out_dir.clone();
+            std::thread::spawn(move || {
+                let run_res = if cfg!(target_os = "linux") && std::path::Path::new("/usr/bin/nice").exists() {
+                    std::process::Command::new("/usr/bin/nice").args(["-n", "15", "ffmpeg"]).args(&fargs).output()
+                } else {
+                    new_std_cmd("ffmpeg").args(&fargs).output()
+                };
+                match run_res {
+                    Ok(o) if o.status.success() => {
+                        let cnt = std::fs::read_dir(&out_dir_bg).map(|r| r.flatten().count()).unwrap_or(1);
+                        let _ = tx.send(Ok(cnt));
+                    }
+                    Ok(o) => {
+                        let err = String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("FFmpeg error").to_string();
+                        let _ = tx.send(Err(err));
+                    }
+                    Err(e) => { let _ = tx.send(Err(e.to_string())); }
+                }
+            });
+
+            let (pb_u, st_u, sel_u, out_dir_u) = (pb_v.clone(), st_v.clone(), sel_f.clone(), out_dir.clone());
+            glib::timeout_add_local(std::time::Duration::from_millis(120), move || {
+                match rx.try_recv() {
+                    Ok(Ok(cnt)) => {
+                        if cfg!(target_os = "linux") {
+                            let od_th = out_dir_u.clone();
+                            std::thread::spawn(move || {
+                                if let Some(cache_home) = std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")).or_else(|| std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from)) {
+                                    let dir_lg = cache_home.join("thumbnails").join("large");
+                                    let dir_nm = cache_home.join("thumbnails").join("normal");
+                                    let _ = std::fs::create_dir_all(&dir_lg);
+                                    let _ = std::fs::create_dir_all(&dir_nm);
+                                    if let Ok(entries) = std::fs::read_dir(&od_th) {
+                                        for entry in entries.flatten() {
+                                            let fp = entry.path();
+                                            let Ok(uri) = glib::filename_to_uri(&fp, None) else { continue; };
+                                            let Some(md5) = glib::compute_checksum_for_string(glib::ChecksumType::Md5, &uri) else { continue; };
+                                            let mtime = std::fs::metadata(&fp).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs().to_string()).unwrap_or_default();
+                                            let attrs = [("tEXt::Thumb::URI", uri.as_str()), ("tEXt::Thumb::MTime", mtime.as_str())];
+                                            if let Ok(pb_lg) = gtk::gdk_pixbuf::Pixbuf::from_file_at_scale(&fp, 256, 256, true) {
+                                                let _ = pb_lg.savev(&dir_lg.join(format!("{}.png", md5)), "png", &attrs);
+                                            }
+                                            if let Ok(pb_nm) = gtk::gdk_pixbuf::Pixbuf::from_file_at_scale(&fp, 128, 128, true) {
+                                                let _ = pb_nm.savev(&dir_nm.join(format!("{}.png", md5)), "png", &attrs);
+                                            }
+                                            std::thread::sleep(std::time::Duration::from_millis(2));
+                                        }
+                                    }
+                                }
+                            });
+                        }
+                        pb_u.set_fraction(1.0);
+                        st_u.set_text(&if is_ar {
+                            format!("✅ تم استخراج {} صورة داخل مجلد: {}", cnt, out_dir_u.file_name().and_then(|n| n.to_str()).unwrap_or(""))
+                        } else {
+                            format!("✅ Extracted {} frame(s) into: {}", cnt, out_dir_u.file_name().and_then(|n| n.to_str()).unwrap_or(""))
+                        });
+                        if let Ok(mut sf) = sel_u.try_borrow_mut() { *sf = Some(out_dir_u.join("index.png").to_string_lossy().to_string()); }
+                        glib::ControlFlow::Break
+                    }
+                    Ok(Err(e)) => { pb_u.set_fraction(0.0); st_u.set_text(&format!("❌ {}", e)); glib::ControlFlow::Break }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => { pb_u.pulse(); glib::ControlFlow::Continue }
+                    Err(_) => glib::ControlFlow::Break,
+                }
+            });
+        });
+    }
         let win_b = window.clone(); let bia_b = build_img_args.clone(); let pb_b = progress_bar.clone(); let st_b = status_label.clone(); let sel_f_batch = selected_file.clone();
         img_batch_btn.connect_clicked(move |_| {
             let dlg = gtk::FileDialog::builder().title(if is_ar { "اختر مجلد الصور للتحويل الجماعي" } else { "Select Folder for Batch Conversion" }).build();
@@ -2289,13 +2479,41 @@ fn build_ui(app: &adw::Application) {
     let update_chroma_warn = {
         let v_w = video_dropdown.clone();
         let c_w = chroma_dd.clone();
-        let lbl_w = chroma_warn.clone();
+        let p_w = pix_dd.clone();
+        let sf_w = selected_file.clone();
+        let box_w = chroma_warn.clone();
+        let txt_w = warn_lbl.clone();
         move || {
             let vc_raw = get_dropdown_text(&v_w, "");
             let vc_txt = vc_raw.trim_start_matches('⚡').trim().split_whitespace().next().unwrap_or("");
             let ch_sel = c_w.selected();
-            let show = ch_sel > 0 && !test_hw_chroma_works(vc_txt, ch_sel);
-            lbl_w.set_visible(show);
+            let px_sel = p_w.selected();
+            let src_10 = sf_w.borrow().as_deref().map(is_source_10bit).unwrap_or(false);
+            let want_hi_bit = px_sel == 1 || px_sel == 2 || (px_sel == 3 && src_10);
+            if (is_known_hw_encoder(vc_txt) || vc_txt == "libsvtav1") && px_sel == 2 {
+                txt_w.set_text(if is_ar {
+                    "الترميز المختار (كرت الشاشة أو libsvtav1) يدعم حتى 10-bit فقط ولا يدعم 12-bit — اختر 10-bit أو استخدم (libx265 / libaom-av1) لـ 12-bit."
+                } else {
+                    "The selected encoder (GPU or libsvtav1) supports up to 10-bit only (no 12-bit) — choose 10-bit or use (libx265 / libaom-av1) for 12-bit."
+                });
+                box_w.set_visible(true);
+            } else if vc_txt == "h264_vulkan" && want_hi_bit {
+                txt_w.set_text(if is_ar {
+                    "ترميز h264_vulkan لا يدعم عمق الألوان 10-bit / 12-bit (يدعم 8-bit فقط) — اختر 8-bit أو استخدم hevc_vulkan / av1_vulkan."
+                } else {
+                    "h264_vulkan does not support 10-bit / 12-bit color depth (8-bit only) — choose 8-bit or use hevc_vulkan / av1_vulkan."
+                });
+                box_w.set_visible(true);
+            } else if ch_sel > 0 && !test_hw_chroma_works(vc_txt, ch_sel) {
+                txt_w.set_text(if is_ar {
+                    "الترميز المختار لا يدعم 4:2:2 أو 4:4:4 على هذا العتاد؛ اختر (libx265 / libx264 / libaom-av1) أو Intel QSV للحصول على 4:2:2 أو 4:4:4."
+                } else {
+                    "The selected encoder does not support 4:2:2 or 4:4:4 here; choose (libx265 / libx264 / libaom-av1) or Intel QSV for 4:2:2 or 4:4:4."
+                });
+                box_w.set_visible(true);
+            } else {
+                box_w.set_visible(false);
+            }
         }
     };
     {
@@ -2303,6 +2521,8 @@ fn build_ui(app: &adw::Application) {
         video_dropdown.connect_selected_notify(move |_| f1());
         let f2 = update_chroma_warn.clone();
         chroma_dd.connect_selected_notify(move |_| f2());
+        let f3 = update_chroma_warn.clone();
+        pix_dd.connect_selected_notify(move |_| f3());
     }
     for dd in [&format_dropdown, &preset_dropdown, &audio_dropdown, &pix_dd, &chroma_dd, &sub_mode, &sub_size, &sub_col, &sub_bg] {
         let rp = refresh_preview.clone();

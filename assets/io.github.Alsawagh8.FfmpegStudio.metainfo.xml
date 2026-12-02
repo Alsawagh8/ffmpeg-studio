@@ -25,6 +25,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.4.9-2" date="2026-12-02">
+      <description>
+        <p>Added Extract Video Frames tool in Video tab, curated ready-to-use Video Codec list with Vulkan/ProRes/DNxHR support, explicit 10-bit/12-bit GPU color depth warnings, and full FFmpeg + Intel oneVPL QSV support in Flatpak.</p>
+      </description>
+    </release>
     <release version="0.4.9-1" date="2026-12-02"/>
     <release version="0.4.8-3" date="2026-12-01"/>
     <release version="0.4.7" date="2026-11-30">

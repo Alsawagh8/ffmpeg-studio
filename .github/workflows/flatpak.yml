@@ -24,7 +24,7 @@ jobs:
 
       - name: Download FFmpeg 8.x GPL static build
         run: |
-          curl -fSL "https://github.comFFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz" -o ffmpeg-static.tar.xz
+          curl -fSL "https://://github.com/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz" -o ffmpeg-static.tar.xz
           tar -tf ffmpeg-static.tar.xz | head -n 5
 
       - name: Build Flatpak bundle

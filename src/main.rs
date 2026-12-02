@@ -49,6 +49,12 @@ fn test_hw_encoder_works(name: &str) -> bool {
             "-vf", "format=nv12,hwupload",
             "-c:v", name, "-f", "null", "-",
         ]);
+    } else if name.ends_with("_qsv") {
+        cmd.args([
+            "-f", "lavfi", "-i", "color=black:s=256x256:d=0.1",
+            "-pix_fmt", "nv12",
+            "-c:v", name, "-f", "null", "-",
+        ]);
     } else {
         cmd.args([
             "-f", "lavfi", "-i", "color=black:s=256x256:d=0.1",

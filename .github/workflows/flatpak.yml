@@ -22,18 +22,15 @@ jobs:
       - name: Install Rust SDK Extension
         run: flatpak install -y --noninteractive flathub org.freedesktop.Sdk.Extension.rust-stable//25.08
 
-      - name: Download FFmpeg 8.x GPL & Intel oneVPL QSV runtime
+      - name: Fetch FFmpeg 8.x GPL & Intel oneVPL 26.4.3 source
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release download latest -R BtbN/FFmpeg-Builds -p "ffmpeg-master-latest-linux64-gpl.tar.xz"
-          mkdir -p prebuilt-ffmpeg/vpl
+          mkdir -p prebuilt-ffmpeg
           tar -xJf ffmpeg-master-latest-linux64-gpl.tar.xz -C prebuilt-ffmpeg --strip-components=2 --wildcards "*/bin/ffmpeg" "*/bin/ffprobe"
           chmod +x prebuilt-ffmpeg/ffmpeg prebuilt-ffmpeg/ffprobe
-          curl -fSL "https://archlinux.org" -o /tmp/vpl.pkg.tar.zst
-          mkdir -p /tmp/vpl-extract && tar --zstd -xf /tmp/vpl.pkg.tar.zst -C /tmp/vpl-extract
-          cp -a /tmp/vpl-extract/usr/lib/libmfx-gen* "$GITHUB_WORKSPACE/prebuilt-ffmpeg/vpl/"
-          ls -la "$GITHUB_WORKSPACE/prebuilt-ffmpeg/vpl/"
+          git clone --depth 1 --branch intel-onevpl-26.4.3 "https://github.comintel/vpl-gpu-rt.git" vpl-src
 
       - name: Build Flatpak bundle
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6

@@ -21,22 +21,28 @@ add-extensions:
     autodelete: false
     no-autodownload: false
 modules:
+  - name: vpl-gpu-rt
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DCMAKE_INSTALL_LIBDIR=lib
+      - -DBUILD_RUNTIME=ON
+      - -DBUILD_TESTS=OFF
+    sources:
+      - type: dir
+        path: vpl-src
+
   - name: ffmpeg-static
     buildsystem: simple
     build-commands:
-      - mkdir -p /app/lib/intel-vaapi /app/lib
+      - mkdir -p /app/lib/intel-vaapi
       - install -Dm755 ffmpeg /app/bin/ffmpeg
       - install -Dm755 ffprobe /app/bin/ffprobe
-      - cp -a vpl/libmfx-gen* /app/lib/
-      - ls -la /app/lib/
     sources:
       - type: file
         path: prebuilt-ffmpeg/ffmpeg
       - type: file
         path: prebuilt-ffmpeg/ffprobe
-      - type: dir
-        path: prebuilt-ffmpeg/vpl
-        dest: vpl
 
   - name: ffmpeg-studio
     buildsystem: simple

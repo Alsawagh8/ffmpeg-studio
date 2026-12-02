@@ -30,8 +30,12 @@ jobs:
           mkdir -p prebuilt-ffmpeg/vpl
           tar -xJf ffmpeg-master-latest-linux64-gpl.tar.xz -C prebuilt-ffmpeg --strip-components=2 --wildcards "*/bin/ffmpeg" "*/bin/ffprobe"
           chmod +x prebuilt-ffmpeg/ffmpeg prebuilt-ffmpeg/ffprobe
-          apt-get update && apt-get install -y --no-install-recommends libmfx-gen1.2 || true
-          cp -a /usr/lib/x86_64-linux-gnu/libmfx-gen* prebuilt-ffmpeg/vpl/ 2>/dev/null || true
+          DEB_NAME=$(curl -sL "https://ubuntu.com" | grep -oE 'libmfx-gen1\.2_[^"]+_amd64\.deb' | tail -n 1)
+          echo "Downloading $DEB_NAME"
+          curl -fSL "https://ubuntu.com$DEB_NAME" -o /tmp/vpl.deb
+          mkdir -p /tmp/vpl-extract && cd /tmp/vpl-extract && ar x /tmp/vpl.deb && tar -xf data.tar.*
+          cp -a /tmp/vpl-extract/usr/lib/x86_64-linux-gnu/libmfx-gen* "$GITHUB_WORKSPACE/prebuilt-ffmpeg/vpl/"
+          ls -la "$GITHUB_WORKSPACE/prebuilt-ffmpeg/vpl/"
 
       - name: Build Flatpak bundle
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6

@@ -27,7 +27,8 @@ modules:
       - mkdir -p /app/lib/intel-vaapi /app/lib
       - install -Dm755 ffmpeg /app/bin/ffmpeg
       - install -Dm755 ffprobe /app/bin/ffprobe
-      - cp -a libmfx-gen* /app/lib/ 2>/dev/null || true
+      - cp -a vpl/libmfx-gen* /app/lib/
+      - ls -la /app/lib/
     sources:
       - type: file
         path: prebuilt-ffmpeg/ffmpeg
@@ -35,6 +36,7 @@ modules:
         path: prebuilt-ffmpeg/ffprobe
       - type: dir
         path: prebuilt-ffmpeg/vpl
+        dest: vpl
 
   - name: ffmpeg-studio
     buildsystem: simple

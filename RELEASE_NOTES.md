@@ -1,21 +1,19 @@
-## 🇺🇸 What's New in v0.5.1
+## 🇺🇸 What's New in v0.5.2
 
-* **HeaderBar Settings (`⚙️ Theme & Language`):** Added a dedicated Settings dialog next to About with live **System / Dark / Light** theme switching and **Auto / Arabic / English** interface language selection.
-* **FFmpeg Engine Version in About (`ℹ️`):** Displays the active `ffmpeg` version directly inside the About window.
-* **Advanced Subtitle Styling (`💬 Subtitles Tab`):** Added a fast searchable **Subtitle Font** dropdown, separate **Bold** and **Italic** toggles, and separate numeric **Outline** (`0–4px` + Black Box) and **Shadow** (`0–4px`) levels with clear descriptions.
-* **Responsive Tiling Layout (`Hyprland / Narrow Windows`):** Automatically switches to a bottom `ViewSwitcherBar` when window width is `<= 780px` so side-by-side tiling never cuts off tabs or the window close button.
-* **Complete English Localization:** Translated the `Enhancement & Denoise` preset items when using the English interface.
+* **Rock-Steady Action Buttons & Full Error Visibility (Hotfix):** Restored original `LTR/RTL`-aligned action buttons with zero horizontal jitter during live progress updates, and made status/error messages selectable, word-wrapped, and never truncated at the bottom edge.
+* **Adaptive Hyprland / Tiling Action Bar (`<= 780px`):** Automatically stacks and centers the action buttons directly above the progress/error label when tiled side-by-side on Hyprland and tiling window managers.
+* **HeaderBar Settings (`⚙️ Theme & Language`) & FFmpeg Version in About:** Live **System / Dark / Light** theme switcher, **Auto / Arabic / English** interface language selector, and active `FFmpeg` version display inside About.
+* **Advanced Subtitle Styling (`💬 Subtitles Tab`):** Fast searchable **Subtitle Font** dropdown, separate **Bold** and **Italic** toggles, and separate numeric **Outline** (`0–4px` + Black Box) and **Shadow** (`0–4px`) levels.
 
 ---
 
 <div dir="rtl" align="right">
 
-## 🇸🇦 ما الجديد في الإصدار v0.5.1
+## 🇸🇦 ما الجديد في الإصدار v0.5.2
 
-* **أيقونة الإعدادات في الشريط العلوي (`⚙️ المظهر واللغة`):** إضافة نافذة إعدادات بجانب «عن البرنامج» تتيح التبديل الفوري بين **الوضع الليلي / النهاري / حسب النظام** واختيار **لغة الواجهة (تلقائي / العربية / English)**.
-* **عرض إصدار محرك FFmpeg في «عن البرنامج»:** إظهار إصدار `FFmpeg` الفعلي مباشرةً داخل نافذة عن البرنامج.
-* **تطوير شامل لتنسيق الترجمة (`💬 تبويب الترجمة`):** إضافة قائمة بحث فورية لاختيار **خط الترجمة** من خطوط النظام، وفصل خياري **عريض (Bold)** و **مائل (Italic)**، وفصل مستويات **الحدود (`Outline 0–4px` + صندوق أسود)** و **الظلال (`Shadow 0–4px`)** بالأرقام مع شرح واضح لكل مستوى.
-* **تجاوب مثالي عند تقسيم الشاشة (`Hyprland` والنوافذ الضيقة):** نقل التبويبات تلقائياً إلى شريط سفلي أنيق عند تقسيم الشاشة (`<= 780px`) ليبقى زر الإغلاق وجميع التبويبات ظاهرة 100%.
-* **اكتمال الترجمة الإنجليزية:** ترجمة جميع عناصر قائمة تحسين الجودة والحدة (`Enhancement & Denoise`) عند تشغيل الواجهة بالإنجليزية.
+* **تثبيت أزرار التحكم وإظهار رسائل الخطأ كاملة (إصلاح عاجل):** إعادة الشكل والمحاذاة الأصلية للأزرار (يساراً في الإنجليزية ويميناً في العربية) بثبات تام دون أي اهتزاز أثناء تحديث التقدم، وإظهار رسائل الحالة والخطأ كاملة وقابلة للنسخ دون أن تُقصّ أسفل الإطار.
+* **تجاوب ذكي لشريط الأزرار عند تقسيم الشاشة (`Hyprland` والمديرين المشابهين):** تمركز الأزرار في الوسط وأسفلها مباشرةً شريط التقدم ورسالة الخطأ تلقائياً عند فتح البرنامج بجانب نافذة أخرى (`<= 780px`).
+* **أيقونة الإعدادات (`⚙️ المظهر واللغة`) وإصدار FFmpeg في «عن البرنامج»:** التبديل الفوري بين الوضع الليلي والنهاري وحسب النظام، واختيار لغة الواجهة، وعرض إصدار محرك `FFmpeg` داخل نافذة عن البرنامج.
+* **تطوير تنسيق الترجمة (`💬 تبويب الترجمة`):** قائمة بحث فورية لاختيار **خط الترجمة**، وفصل خياري **عريض (Bold)** و **مائل (Italic)**، ومستويات رقمية مشروحة لكل من **الحدود (`0–4px` + صندوق أسود)** و **الظلال (`0–4px`)**.
 
 </div>

@@ -1094,7 +1094,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.5.1")
+        .title("FFmpeg Studio v0.5.2")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -1142,7 +1142,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.5.1")
+                .version("0.5.2")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .website("https://github.com/Alsawagh8/ffmpeg-studio")
@@ -1906,16 +1906,16 @@ fn build_ui(app: &adw::Application) {
     let status_label = Label::new(Some((if is_arabic_system() { "جاهز للعمل" } else { "Ready" })));
     status_label.set_wrap(true);
 
-    let buttons_row = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).column_spacing(8).row_spacing(6).max_children_per_line(4).build();
-    let build_cmd_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("view-refresh-symbolic").label(if is_arabic_system() { "تحديث الأمر" } else { "Refresh Command" }).build()).build();
+    let buttons_row = Box::builder().orientation(Orientation::Horizontal).spacing(10).halign(gtk::Align::Center).build();
+    let build_cmd_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("view-refresh-symbolic").label(if is_arabic_system() { "تحديث الأمر من الحقول" } else { "Refresh Command" }).build()).build();
     let convert_btn = Button::with_label((if is_arabic_system() { "🚀 بدء التحويل" } else { "🚀 Start Encoding" }));
     convert_btn.add_css_class("suggested-action");
     let cancel_btn = Button::with_label((if is_arabic_system() { "🛑 إيقاف" } else { "🛑 Cancel" }));
     cancel_btn.add_css_class("destructive-action");
     cancel_btn.set_sensitive(false);
 
-    buttons_row.insert(&build_cmd_btn, -1);
-    buttons_row.insert(&convert_btn, -1);
+    buttons_row.append(&build_cmd_btn);
+    buttons_row.append(&convert_btn);
     let (ws, es, ms, szs, cls, outs, shds) = (window.downgrade(), sub_en.clone(), sub_mode.clone(), sub_size.clone(), sub_col.clone(), sub_outline_dd.clone(), sub_shadow_dd.clone());
     sub_sel_btn.connect_clicked(move |_| { if let Some(w) = ws.upgrade() { let (ec, mc, szc, clc, outc, shdc) = (es.clone(), ms.clone(), szs.clone(), cls.clone(), outs.clone(), shds.clone()); FileDialog::builder().build().open(Some(&w), gio::Cancellable::NONE, move |r| { if let Ok(f) = r { if let Some(p) = f.path() { let ps = p.to_string_lossy().to_string(); ec.set_text(&ps); if mc.selected()==0 { mc.set_selected(1); } if ps.to_lowercase().ends_with(".ass") { szc.set_selected(0); clc.set_selected(0); outc.set_selected(0); shdc.set_selected(0); } } } }); } });
     let (ec2, mc2) = (sub_en.clone(), sub_mode.clone()); sub_clr_btn.connect_clicked(move |_| { ec2.set_text(""); mc2.set_selected(0); });
@@ -1923,20 +1923,22 @@ fn build_ui(app: &adw::Application) {
     let (so, oo) = (selected_file.clone(), output_name_entry.clone());
     open_dir_btn.connect_clicked(move |_| { let c = oo.text().trim().to_string(); if !c.is_empty() { open_dir(&c); } else if let Some(ref i) = *so.borrow() { open_dir(i); } });
 
-    buttons_row.insert(&cancel_btn, -1);
+    buttons_row.append(&cancel_btn);
     for b in [&build_cmd_btn, &convert_btn, &cancel_btn, &open_dir_btn] {
         b.set_valign(gtk::Align::Center);
     }
-    buttons_row.insert(&open_dir_btn, -1);
+    buttons_row.append(&open_dir_btn);
+    buttons_row.set_halign(gtk::Align::Start);
     status_label.set_hexpand(true);
     status_label.set_halign(gtk::Align::End);
     status_label.set_valign(gtk::Align::Center);
     status_label.set_wrap(true);
-    status_label.set_max_width_chars(55);
-    status_label.set_lines(2);
-    status_label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    status_label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    status_label.set_selectable(true);
     status_label.add_css_class("heading");
-    buttons_row.append(&status_label);
+    let action_bar = Box::builder().orientation(Orientation::Horizontal).spacing(12).build();
+    action_bar.append(&buttons_row);
+    action_bar.append(&status_label);
 
     bottom_box.append(&Label::new(Some((if is_arabic_system() { "الأمر النهائي (ينفذ ما هو مكتوب هنا):" } else { "Final Command (executes exact text below):" }))));
     let cmd_row = Box::new(Orientation::Horizontal, 6);
@@ -1962,7 +1964,7 @@ fn build_ui(app: &adw::Application) {
     cmd_row.append(&copy_cmd_btn);
     bottom_box.append(&cmd_row);
     bottom_box.append(&progress_bar);
-    bottom_box.append(&buttons_row);
+    bottom_box.append(&action_bar);
 
     // --- Build FFmpeg Command Arguments ---
     let build_args = {
@@ -3326,6 +3328,9 @@ fn build_ui(app: &adw::Application) {
     ));
     bp.add_setter(&header, "title-widget", Some(&win_title.to_value()));
     bp.add_setter(&bottom_switcher, "reveal", Some(&true.to_value()));
+    bp.add_setter(&action_bar, "orientation", Some(&Orientation::Vertical.to_value()));
+    bp.add_setter(&buttons_row, "halign", Some(&gtk::Align::Center.to_value()));
+    bp.add_setter(&status_label, "halign", Some(&gtk::Align::Center.to_value()));
     window.add_breakpoint(bp);
 
     let toolbar_view = adw::ToolbarView::new();

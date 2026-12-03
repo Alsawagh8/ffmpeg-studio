@@ -25,6 +25,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.5.2" date="2026-12-03">
+      <description>
+        <p>v0.5.2 hotfix &amp; layout polish: Fixed action button jitter during encoding progress updates, restored native LTR/RTL button alignment, made status and error messages fully visible and selectable without bottom clipping, and added adaptive centered stacking on Hyprland/tiling splits (&lt;= 780px).</p>
+      </description>
+    </release>
     <release version="0.5.1" date="2026-12-03">
       <description>
         <p>v0.5.1 polish &amp; features: Added Settings dialog (live System/Dark/Light theme &amp; Auto/Arabic/English language selector), FFmpeg engine version in About, instant-search Subtitle Font selector with separate Bold/Italic and numeric Outline/Shadow levels (0-4), responsive bottom tab bar for Hyprland side-by-side tiling, and complete English localization.</p>

@@ -1,0 +1,11 @@
+name: "💡 Suggestion or Note / اقتراح أو ملاحظة"
+description: "Share a quick idea or feedback / شارك فكرة بسيطة أو ملاحظة لتحسين البرنامج"
+title: "[Suggestion]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: "Your Idea or Note / فكرتك أو ملاحظتك"
+    validations:
+      required: true

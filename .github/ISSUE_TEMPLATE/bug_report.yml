@@ -1,0 +1,35 @@
+name: "🐞 Bug Report / الإبلاغ عن خطأ"
+description: "Report an issue or error in FFmpeg Studio / أبلغ عن مشكلة أو خطأ واجهته في البرنامج"
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: os
+    attributes:
+      label: "Operating System & Package / النظام ونوع الحزمة"
+      options:
+        - "Linux (Flatpak)"
+        - "Linux (AppImage)"
+        - "Linux (Native / AUR / Source)"
+        - "Windows (Installer / Portable)"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "App Version / رقم الإصدار"
+      placeholder: "e.g. v0.5.2"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: "What happened? / ما الذي حدث؟"
+      description: "Describe the issue clearly / اشرح المشكلة باختصار ووضوح"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Final Command or Error Message (Optional) / الأمر النهائي أو رسالة الخطأ (اختياري)"
+      render: shell

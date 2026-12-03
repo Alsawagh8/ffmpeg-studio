@@ -30,6 +30,14 @@ https://github.com/user-attachments/assets/cc991585-9983-4df9-ade5-737e93852f4b
 
 ---
 
+## 💡 Why I Built FFmpeg Studio
+
+**FFmpeg** is an extraordinarily powerful tool with virtually limitless capabilities. Yet for years, I couldn't find a desktop application that truly lets you tap into *everything* FFmpeg can do—most existing GUIs rely on FFmpeg under the hood, but expose only a narrow fraction of its encoders, filters, and options.
+
+That sparked a simple idea: **What if FFmpeg itself became a complete graphical interface, keeping all of its real capabilities, codecs, filters, and flags accessible in one place?**
+
+**FFmpeg Studio** is literally a clean graphical cloak around FFmpeg itself. Every operation in the app is executed directly by the real `ffmpeg` engine in the background—the UI is simply a transparent window into FFmpeg's full power, complete with a live editable CLI command so you always stay in control. That is why I started this project, and I truly hope it proves useful to both everyday users and fellow developers. Thank you!
+
 ## ✨ Key Highlights
 
 - **🎛️ Full FFmpeg Power, Visually Exposed:** Dynamically probes your local `ffmpeg` installation in parallel (with persistent disk caching for instant startup) to surface all available video/audio encoders, muxers/formats, and filters.
@@ -91,6 +99,14 @@ cargo build --release
 تطبيق <bdi dir="ltr">**FFmpeg Studio**</bdi> هو واجهة رسومية شاملة وسريعة لأداة <bdi dir="ltr">**FFmpeg**</bdi> نفسها، مبني بلغة <bdi dir="ltr">**Rust**</bdi> ومكتبتي <bdi dir="ltr">**GTK4**</bdi> و <bdi dir="ltr">**Libadwaita**</bdi> ليعمل بأداء أصيل على أنظمة <bdi dir="ltr">**Linux**</bdi> و <bdi dir="ltr">**Windows**</bdi>.
 
 يضع البرنامج بين يديك جميع ترميزات وصيغ وفلاتر ووسائط <bdi dir="ltr">`ffmpeg`</bdi> الحقيقية كخيارات مرئية بنقرة زر، مع معاينة حية وقابلة للتعديل للأمر النهائي، وفحص تفاصيل الملفات عبر <bdi dir="ltr">`ffprobe`</bdi> مع صور معاينة الفيديو، وتسريع كروت الشاشة تلقائياً، وإدارة مسارات الترجمة، وتخصيص مسار الإخراج.
+
+### 💡 لماذا صنعتُ هذا البرنامج؟
+
+تُعدّ أداة **FFmpeg** أداةً احترافيةً للغاية وإمكانياتها لا محدودة، ولكنني لم أجد منذ سنوات برنامجاً رسومياً يستطيع تقديم كل ما تفعله FFmpeg فعلياً؛ فمعظم البرامج الموجودة تعتمد على FFmpeg في الخلفية ولكنها تُقيّد المستخدم بجزء محدود جداً من إمكانياتها.
+
+من هنا خطرت لي فكرة بسيطة: **كيف أُحوّل أداة FFmpeg نفسها إلى واجهة رسومية متكاملة تضع بين يديك جميع إمكانياتها وترميزاتها وفلاترها وخياراتها الحقيقية؟**
+
+هذا البرنامج هو حرفياً **عباءة رسومية لأداة FFmpeg نفسها**؛ فكل عملية تُنفَّذ فيه تقوم بها أداة `ffmpeg` الحقيقية في الخلفية، وما الواجهة إلا نافذة مرئية تسهّل الوصول إلى قوتها الكاملة مع معاينة حية وقابلة للتعديل للأمر النهائي. لهذا بدأتُ هذا المشروع، وأرجو أن ينال إعجاب جميع المستخدمين والمطورين، وشكراً لكم.
 
 ### ✨ أبرز المميزات
 

@@ -25,6 +25,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.5.0" date="2026-12-03">
+      <description>
+        <p>Major v0.5.0 release: Added Extract Video Frames tool, Video Decompress &amp; Smart Re-Compress presets (FFV1, UTVideo, ProRes, DNxHR, HEVC, AV1, H.264), Vulkan Video GPU support in AppImage/Linux, Intel QuickSync VP9 (-low_power 1 &amp; -q:v) fix, explicit 10-bit/12-bit color depth warnings, and full Flatpak FFmpeg + Intel oneVPL QSV support.</p>
+      </description>
+    </release>
     <release version="0.4.9-3" date="2026-12-02">
       <description>
         <p>Fixed Intel QuickSync VP9 (vp9_qsv) hardware encoding via automatic low-power VDENC (-low_power 1) and CQP quality mode (-q:v), alongside Extract Video Frames, curated codecs, color depth warnings, and full Flatpak QSV/VAAPI support.</p>

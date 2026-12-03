@@ -222,7 +222,7 @@ impl FfmpegCapabilities {
             .or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))?;
         let lang = if is_arabic_system() { "ar" } else { "en" };
-        Some(base.join(format!("ffmpeg-studio-caps-{}-v5.cache", lang)))
+        Some(base.join(format!("ffmpeg-studio-caps-{}-v6.cache", lang)))
     }
 
     fn detect() -> Self {
@@ -300,7 +300,7 @@ impl FfmpegCapabilities {
                         if low.ends_with("_v4l2m2m") || low.contains("mjpeg") { continue; }
                         if is_known_hw_encoder(name) {
                             if test_hw_encoder_works(name) { video_encoders.push(format_hw_encoder_label(name)); }
-                        } else if ["libsvtav1","libaom-av1","librav1e","libx265","libkvazaar","libx264","libx264rgb","libopenh264","libvpx-vp9","libvpx","prores","prores_ks","prores_aw","dnxhd","ffv1"].contains(&low.as_str()) {
+                        } else if ["libsvtav1","libaom-av1","librav1e","libx265","libkvazaar","libx264","libx264rgb","libopenh264","libvpx-vp9","libvpx","prores","prores_ks","prores_aw","dnxhd","ffv1","utvideo"].contains(&low.as_str()) {
                             sw_video_encoders.push(name.to_string());
                         }
                     }
@@ -313,7 +313,7 @@ impl FfmpegCapabilities {
                     }
                 }
             }
-            let pref_order = ["libsvtav1","libaom-av1","librav1e","libx265","libkvazaar","libx264","libx264rgb","libopenh264","libvpx-vp9","libvpx","prores","prores_ks","prores_aw","dnxhd","ffv1"];
+            let pref_order = ["libsvtav1","libaom-av1","librav1e","libx265","libkvazaar","libx264","libx264rgb","libopenh264","libvpx-vp9","libvpx","prores","prores_ks","prores_aw","dnxhd","ffv1","utvideo"];
             sw_video_encoders.sort_by_key(|x| pref_order.iter().position(|&p| p == x.as_str()).unwrap_or(99));
             video_encoders.extend(sw_video_encoders);
         }
@@ -1037,7 +1037,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.4.9-3")
+        .title("FFmpeg Studio v0.5.0")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -1083,7 +1083,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.4.9-3")
+                .version("0.5.0")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .website("https://github.com/Alsawagh8/ffmpeg-studio")
@@ -1314,6 +1314,43 @@ fn build_ui(app: &adw::Application) {
 
     video_box.append(&Label::new(Some((if is_arabic_system() { "خيارات فيديو مخصصة:" } else { "Custom Video Flags:" }))));
     video_box.append(&extra_v_args);
+
+    let decomp_sep = gtk::Separator::new(Orientation::Horizontal);
+    decomp_sep.set_margin_top(8);
+    video_box.append(&decomp_sep);
+    let decomp_lbl = Label::builder().label(if is_ar { "🗜️ فك الضغط وإعادة ضغط الفيديو (Decompress & Smart Re-Compress)" } else { "🗜️ Video Decompress & Smart Re-Compress" }).xalign(0.0).build();
+    decomp_lbl.add_css_class("heading");
+    video_box.append(&decomp_lbl);
+
+    let decomp_dd = DropDown::from_strings(if is_ar {
+        &[
+            "اختر قالب فك ضغط وسيط أو إعادة ضغط...",
+            "🗜️ فك ضغط بدون فقدان جودة — Lossless FFV1 (للأرشفة والمونتاج - MKV)",
+            "⚡ فك ضغط فائق السرعة — Lossless UTVideo (MKV)",
+            "🎬 فك ضغط مونتاج احترافي — Apple ProRes 422 HQ (MOV)",
+            "🎬 فك ضغط مونتاج سريع — Avid DNxHR HQ (MOV)",
+            "📦 إعادة ضغط متوازن عالي الجودة (HEVC / CRF 22)",
+            "📦 إعادة ضغط حديث أصغر حجماً (AV1 / CRF 26)",
+            "📉 تقليص قوي للحجم مع جودة ممتازة (HEVC / CRF 28)",
+            "🌐 أقصى ضغط للمشاركة والويب (H.264 / CRF 30 + 1080p)",
+        ]
+    } else {
+        &[
+            "Select Decompress or Re-Compress preset...",
+            "🗜️ Lossless Decompress — FFV1 Archival / Editing (MKV)",
+            "⚡ Ultra-Fast Lossless Decompress — UTVideo (MKV)",
+            "🎬 Editing Intermediate — Apple ProRes 422 HQ (MOV)",
+            "🎬 Fast Editing Intermediate — Avid DNxHR HQ (MOV)",
+            "📦 Balanced High-Quality Re-Compress (HEVC / CRF 22)",
+            "📦 Compact Modern Re-Compress (AV1 / CRF 26)",
+            "📉 Strong Size Reduction (HEVC / CRF 28)",
+            "🌐 Max Web & Sharing Compression (H.264 / CRF 30 + 1080p)",
+        ]
+    });
+    decomp_dd.set_hexpand(true);
+    video_box.append(&decomp_dd);
+
+
 
     let vframes_sep = gtk::Separator::new(Orientation::Horizontal);
     vframes_sep.set_margin_top(8);
@@ -2272,6 +2309,51 @@ fn build_ui(app: &adw::Application) {
                     Err(_) => glib::ControlFlow::Break,
                 }
             });
+        });
+    }
+    {
+        let (vd, fd, ad, crf_e, vf_e, rp_d) = (
+            video_dropdown.clone(), format_dropdown.clone(), audio_dropdown.clone(),
+            crf_entry.clone(), vf_chain_entry.clone(), refresh_preview.clone()
+        );
+        let select_dd_matching = |dd: &DropDown, needles: &[&str]| {
+            if let Some(model) = dd.model() {
+                for needle in needles {
+                    for i in 0..model.n_items() {
+                        if let Some(obj) = model.item(i) {
+                            if let Ok(so) = obj.downcast::<gtk::StringObject>() {
+                                let txt = so.string().to_lowercase();
+                                if txt.contains(needle) {
+                                    dd.set_selected(i);
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        };
+        decomp_dd.connect_selected_notify(move |dd| {
+            let idx = dd.selected();
+            if idx == 0 { return; }
+            match idx {
+                1 => { select_dd_matching(&vd, &["ffv1"]); select_dd_matching(&fd, &["mkv"]); select_dd_matching(&ad, &["copy"]); crf_e.set_text(""); }
+                2 => { select_dd_matching(&vd, &["utvideo"]); select_dd_matching(&fd, &["mkv"]); select_dd_matching(&ad, &["copy"]); crf_e.set_text(""); }
+                3 => { select_dd_matching(&vd, &["prores_ks", "prores"]); select_dd_matching(&fd, &["mov"]); select_dd_matching(&ad, &["copy"]); crf_e.set_text(""); }
+                4 => { select_dd_matching(&vd, &["dnxhd"]); select_dd_matching(&fd, &["mov"]); select_dd_matching(&ad, &["copy"]); crf_e.set_text(""); }
+                5 => { select_dd_matching(&vd, &["hevc_qsv", "hevc_nvenc", "hevc_vaapi", "hevc_amf", "libx265"]); select_dd_matching(&fd, &["mkv"]); select_dd_matching(&ad, &["copy"]); crf_e.set_text("22"); }
+                6 => { select_dd_matching(&vd, &["av1_qsv", "av1_nvenc", "av1_vaapi", "av1_amf", "libsvtav1"]); select_dd_matching(&fd, &["mkv"]); select_dd_matching(&ad, &["copy"]); crf_e.set_text("26"); }
+                7 => { select_dd_matching(&vd, &["hevc_qsv", "hevc_nvenc", "hevc_vaapi", "hevc_amf", "libx265"]); select_dd_matching(&fd, &["mkv"]); select_dd_matching(&ad, &["aac"]); crf_e.set_text("28"); }
+                8 => {
+                    select_dd_matching(&vd, &["h264_qsv", "h264_nvenc", "h264_vaapi", "h264_amf", "libx264"]);
+                    select_dd_matching(&fd, &["mp4"]);
+                    select_dd_matching(&ad, &["aac"]);
+                    crf_e.set_text("30");
+                    if vf_e.text().trim().is_empty() { vf_e.set_text("scale=-2:'min(1080,ih)':flags=lanczos"); }
+                }
+                _ => {}
+            }
+            rp_d();
         });
     }
         let win_b = window.clone(); let bia_b = build_img_args.clone(); let pb_b = progress_bar.clone(); let st_b = status_label.clone(); let sel_f_batch = selected_file.clone();

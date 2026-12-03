@@ -1,4 +1,4 @@
-## 🇺🇸 What's New in v0.5.2
+## What's New in v0.5.2
 
 * **Rock-Steady Action Buttons & Full Error Visibility (Hotfix):** Restored original `LTR/RTL`-aligned action buttons with zero horizontal jitter during live progress updates, and made status/error messages selectable, word-wrapped, and never truncated at the bottom edge.
 * **Adaptive Hyprland / Tiling Action Bar (`<= 780px`):** Automatically stacks and centers the action buttons directly above the progress/error label when tiled side-by-side on Hyprland and tiling window managers.
@@ -9,7 +9,7 @@
 
 <div dir="rtl" align="right">
 
-## 🇸🇦 ما الجديد في الإصدار v0.5.2
+## ما الجديد في الإصدار v0.5.2
 
 * **تثبيت أزرار التحكم وإظهار رسائل الخطأ كاملة (إصلاح عاجل):** إعادة الشكل والمحاذاة الأصلية للأزرار (يساراً في الإنجليزية ويميناً في العربية) بثبات تام دون أي اهتزاز أثناء تحديث التقدم، وإظهار رسائل الحالة والخطأ كاملة وقابلة للنسخ دون أن تُقصّ أسفل الإطار.
 * **تجاوب ذكي لشريط الأزرار عند تقسيم الشاشة (`Hyprland` والمديرين المشابهين):** تمركز الأزرار في الوسط وأسفلها مباشرةً شريط التقدم ورسالة الخطأ تلقائياً عند فتح البرنامج بجانب نافذة أخرى (`<= 780px`).

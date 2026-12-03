@@ -16,7 +16,41 @@ use std::time::Duration;
 
 const APP_ID: &str = "io.github.Alsawagh8.FfmpegStudio";
 
+fn settings_file_path() -> Option<PathBuf> {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+        .or_else(|| std::env::var_os("APPDATA").map(PathBuf::from))?;
+    Some(base.join("ffmpeg-studio").join("settings.conf"))
+}
+
+fn load_user_settings() -> (String, String) {
+    let mut theme = "system".to_string();
+    let mut lang = "auto".to_string();
+    if let Some(p) = settings_file_path() {
+        if let Ok(raw) = std::fs::read_to_string(p) {
+            for line in raw.lines() {
+                if let Some(v) = line.strip_prefix("theme=") { theme = v.trim().to_string(); }
+                else if let Some(v) = line.strip_prefix("lang=") { lang = v.trim().to_string(); }
+            }
+        }
+    }
+    (theme, lang)
+}
+
+fn save_user_settings(theme: &str, lang: &str) {
+    if let Some(p) = settings_file_path() {
+        if let Some(parent) = p.parent() { let _ = std::fs::create_dir_all(parent); }
+        let _ = std::fs::write(p, format!("theme={}
+lang={}
+", theme, lang));
+    }
+}
+
 fn is_arabic_system() -> bool {
+    let (_, lang_pref) = load_user_settings();
+    if lang_pref == "ar" { return true; }
+    if lang_pref == "en" { return false; }
     for var in ["LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"] {
         if let Ok(val) = std::env::var(var) {
             if val.trim().to_lowercase().starts_with("ar") { return true; }
@@ -896,13 +930,23 @@ fn build_quick_presets_box(vf_entry: &Entry, pix_dd: &DropDown) -> Box {
             "Deep Blacks (Cinema Look) -> eq=gamma=0.95:contrast=1.12:saturation=1.15",
         ]
     };
-    let enhance_items = [
-        (if is_arabic_system() { "اختر فلتر تحسين ووضوح..." } else { "Select an enhancement or sharpen filter..." }),
-        "زيادة الحدة والوضوح (Sharpen) -> unsharp=5:5:1.0:5:5:0.0",
-        "حدة فائقة للأنمي والرسوم -> unsharp=5:5:1.5:5:5:0.0",
-        "إزالة التحبب والتشويش (Denoise خفيف) -> hqdn3d=1.5:1.5:6:6",
-        "إزالة التشويش القوي (Denoise قوي) -> hqdn3d=4.0:3.0:6:4.5",
-    ];
+    let enhance_items: Vec<&str> = if is_arabic_system() {
+        vec![
+            "اختر فلتر تحسين ووضوح...",
+            "زيادة الحدة والوضوح (Sharpen) -> unsharp=5:5:1.0:5:5:0.0",
+            "حدة فائقة للأنمي والرسوم -> unsharp=5:5:1.5:5:5:0.0",
+            "إزالة التحبب والتشويش (Denoise خفيف) -> hqdn3d=1.5:1.5:6:6",
+            "إزالة التشويش القوي (Denoise قوي) -> hqdn3d=4.0:3.0:6:4.5",
+        ]
+    } else {
+        vec![
+            "Select an enhancement or sharpen filter...",
+            "Boost Sharpness & Clarity (Sharpen) -> unsharp=5:5:1.0:5:5:0.0",
+            "Ultra Sharpness for Anime & Cartoons -> unsharp=5:5:1.5:5:5:0.0",
+            "Light Grain & Noise Reduction (Denoise Light) -> hqdn3d=1.5:1.5:6:6",
+            "Strong Noise Reduction (Denoise Heavy) -> hqdn3d=4.0:3.0:6:4.5",
+        ]
+    };
     for (title, items) in [
         ((if is_arabic_system() { "📐 تغيير ورفع الدقة (Resolution):" } else { "📐 Resolution & Upscaling:" }), res_items.as_slice()),
         ((if is_arabic_system() { "🎨 مساحات الألوان (Color Space):" } else { "🎨 Color Space & Grading:" }), color_items.as_slice()),
@@ -1030,19 +1074,34 @@ fn build_ui(app: &adw::Application) {
     let header = adw::HeaderBar::new();
     header.set_title_widget(Some(&view_switcher));
 
+    let (init_theme, init_lang) = load_user_settings();
+    let style_mgr = adw::StyleManager::default();
+    match init_theme.as_str() {
+        "dark" => style_mgr.set_color_scheme(adw::ColorScheme::ForceDark),
+        "light" => style_mgr.set_color_scheme(adw::ColorScheme::ForceLight),
+        _ => style_mgr.set_color_scheme(adw::ColorScheme::Default),
+    }
+
     let about_btn = Button::from_icon_name("help-about-symbolic");
     about_btn.add_css_class("flat");
     about_btn.set_tooltip_text(Some(if is_ar { "عن البرنامج (FFmpeg Studio)" } else { "About FFmpeg Studio" }));
     header.pack_start(&about_btn);
 
+    let settings_btn = Button::from_icon_name("preferences-system-symbolic");
+    settings_btn.add_css_class("flat");
+    settings_btn.set_tooltip_text(Some(if is_ar { "الإعدادات (المظهر واللغة)" } else { "Settings (Theme & Language)" }));
+    header.pack_start(&settings_btn);
+
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.5.0")
+        .title("FFmpeg Studio v0.5.1")
         .default_width(780)
         .default_height(600)
         .width_request(360)
         .height_request(420)
         .build();
+
+
 
     {
         let click_unfocus = gtk::GestureClick::new();
@@ -1083,19 +1142,95 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.5.0")
+                .version("0.5.1")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .website("https://github.com/Alsawagh8/ffmpeg-studio")
                 .issue_url("https://github.com/Alsawagh8/ffmpeg-studio/issues")
                 .license_type(gtk::License::Gpl30)
-                .comments(if is_ar {
-                    "واجهة رسومية حديثة وسريعة تضع بين يديك كامل مزايا وترميزات وفلاتر FFmpeg بضغطة زر، مع دعم كامل لتسريع كروت الشاشة (VAAPI / NVENC / QSV / AMF) والمعالجات."
+                .comments(&format!("{}\n\n🎬 {}", if is_ar {
+                    "واجهة رسومية حديثة وسريعة تضع بين يديك كامل مزايا وترميزات وفلاتر FFmpeg بضغطة زر، مع دعم كامل لتسريع كروت الشاشة (VAAPI / NVENC / QSV / AMF / Vulkan) والمعالجات."
                 } else {
-                    "A modern, fast graphical interface putting the full power, encoders, and filters of FFmpeg at your fingertips, with full support for GPU hardware acceleration (VAAPI / NVENC / QSV / AMF) and multi-core CPUs."
-                })
+                    "A modern, fast graphical interface putting the full power, encoders, and filters of FFmpeg at your fingertips, with full support for GPU hardware acceleration (VAAPI / NVENC / QSV / AMF / Vulkan) and multi-core CPUs."
+                }, new_std_cmd("ffmpeg").arg("-version").output().ok().and_then(|o| String::from_utf8_lossy(&o.stdout).lines().next().map(|l| l.to_string())).unwrap_or_else(|| "FFmpeg not found".into())))
                 .build();
             about.present();
+        });
+    }
+
+    {
+        let win_set = window.clone();
+        let cur_th = Rc::new(RefCell::new(init_theme));
+        let cur_lg = Rc::new(RefCell::new(init_lang));
+        settings_btn.connect_clicked(move |_| {
+            let dlg = adw::Window::builder()
+                .transient_for(&win_set)
+                .modal(true)
+                .title(if is_ar { "⚙️ الإعدادات" } else { "⚙️ Settings" })
+                .default_width(420)
+                .default_height(260)
+                .build();
+            let root = Box::builder().orientation(Orientation::Vertical).spacing(12).build();
+            let hb = adw::HeaderBar::new();
+            root.append(&hb);
+
+            let content = Box::builder().orientation(Orientation::Vertical).spacing(12).margin_top(12).margin_bottom(16).margin_start(16).margin_end(16).build();
+
+            let th_lbl = Label::builder().label(if is_ar { "🎨 مظهر الواجهة (Theme):" } else { "🎨 Appearance (Theme):" }).xalign(0.0).build();
+            th_lbl.add_css_class("heading");
+            let th_dd = DropDown::from_strings(if is_ar {
+                &["حسب النظام (System Default)", "الوضع الليلي (Dark Mode)", "الوضع النهاري (Light Mode)"]
+            } else {
+                &["System Default", "Dark Mode", "Light Mode"]
+            });
+            th_dd.set_selected(match cur_th.borrow().as_str() { "dark" => 1, "light" => 2, _ => 0 });
+
+            let lg_lbl = Label::builder().label(if is_ar { "🌐 لغة البرنامج (Interface Language):" } else { "🌐 Interface Language:" }).xalign(0.0).build();
+            lg_lbl.add_css_class("heading");
+            let lg_dd = DropDown::from_strings(if is_ar {
+                &["تلقائي حسب النظام (System Auto)", "العربية (Arabic)", "English (الإنجليزية)"]
+            } else {
+                &["System Auto", "العربية (Arabic)", "English"]
+            });
+            lg_dd.set_selected(match cur_lg.borrow().as_str() { "ar" => 1, "en" => 2, _ => 0 });
+
+            let note_lbl = Label::builder()
+                .label(if is_ar { "ℹ️ ملاحظة: تغيير المظهر يُطبّق فوراً، وتغيير اللغة يُطبّق عند إعادة فتح البرنامج." } else { "ℹ️ Note: Theme applies immediately; language change takes effect after restarting the app." })
+                .xalign(0.0).wrap(true).build();
+
+            let (ct1, cl1) = (cur_th.clone(), cur_lg.clone());
+            th_dd.connect_selected_notify(move |dd| {
+                let val = match dd.selected() { 1 => "dark", 2 => "light", _ => "system" };
+                *ct1.borrow_mut() = val.to_string();
+                let sm = adw::StyleManager::default();
+                match val {
+                    "dark" => sm.set_color_scheme(adw::ColorScheme::ForceDark),
+                    "light" => sm.set_color_scheme(adw::ColorScheme::ForceLight),
+                    _ => sm.set_color_scheme(adw::ColorScheme::Default),
+                }
+                save_user_settings(val, &cl1.borrow());
+            });
+
+            let (ct2, cl2, nl2) = (cur_th.clone(), cur_lg.clone(), note_lbl.clone());
+            lg_dd.connect_selected_notify(move |dd| {
+                let val = match dd.selected() { 1 => "ar", 2 => "en", _ => "auto" };
+                *cl2.borrow_mut() = val.to_string();
+                save_user_settings(&ct2.borrow(), val);
+                match val {
+                    "ar" => nl2.set_text("ℹ️ يجب إعادة فتح البرنامج لتطبيق اللغة المختارة"),
+                    "en" => nl2.set_text("ℹ️ Restart the app to apply the selected language"),
+                    _ => nl2.set_text(if is_ar { "ℹ️ يجب إعادة فتح البرنامج لتطبيق اللغة المختارة" } else { "ℹ️ Restart the app to apply the selected language" }),
+                }
+            });
+
+            content.append(&th_lbl);
+            content.append(&th_dd);
+            content.append(&lg_lbl);
+            content.append(&lg_dd);
+            content.append(&note_lbl);
+            root.append(&content);
+            dlg.set_content(Some(&root));
+            dlg.present();
         });
     }
 
@@ -1105,9 +1240,10 @@ fn build_ui(app: &adw::Application) {
     let file_label = Label::new(Some((if is_arabic_system() { "لم يتم اختيار ملف" } else { "No file selected" })));
     file_label.set_wrap(true);
 
-    let format_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
+    let format_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).margin_start(2).margin_end(2).build();
     let format_dropdown = make_dropdown(&caps.formats, true);
     format_dropdown.set_hexpand(true);
+    format_dropdown.set_size_request(110, -1);
     let format_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label(if is_arabic_system() { "خيارات الصيغة" } else { "Format Options" }).build()).build();
     format_row.append(&format_dropdown);
     format_row.append(&format_help_btn);
@@ -1385,13 +1521,17 @@ fn build_ui(app: &adw::Application) {
             }
         });
     }
-    let vf_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
-    vf_row.append(&vf_mode_dd);
-    vf_row.append(&vf_val_en);
-    vf_row.append(&vf_fmt_dd);
-    vf_row.append(&vf_res_dd);
-    vf_row.append(&vf_extract_btn);
-    video_box.append(&vf_row);
+    for w in [&decomp_dd, &vf_mode_dd, &vf_res_dd] { w.set_size_request(110, -1); }
+    vf_res_dd.set_hexpand(true);
+    let vf_row1 = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
+    vf_row1.append(&vf_mode_dd);
+    vf_row1.append(&vf_val_en);
+    let vf_row2 = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
+    vf_row2.append(&vf_fmt_dd);
+    vf_row2.append(&vf_res_dd);
+    vf_row2.append(&vf_extract_btn);
+    video_box.append(&vf_row1);
+    video_box.append(&vf_row2);
 
 
 
@@ -1444,11 +1584,77 @@ fn build_ui(app: &adw::Application) {
     let sub_mode = DropDown::new(Some(StringList::new(&if is_ar { vec!["بدون ترجمة خارجية","حرق الترجمة (Hardsub)","مسار منفصل (Softsub)"] } else { vec!["No external subtitle","Burn-in (Hardsub)","Soft Subtitle (Softsub)"] })), gtk::Expression::NONE);
     let sub_size = DropDown::new(Some(StringList::new(&if is_ar { vec!["حجم الخط: افتراضي (تنسيق الملف)","16","20","24","28","34"] } else { vec!["Size: Default (File Style)","16","20","24","28","34"] })), gtk::Expression::NONE);
     let sub_col = DropDown::new(Some(StringList::new(&if is_ar { vec!["لون الخط: افتراضي (تنسيق الملف)","أبيض","أصفر","سماوي","أخضر"] } else { vec!["Color: Default (File Style)","White","Yellow","Cyan","Lime"] })), gtk::Expression::NONE);
-    let sub_bg = DropDown::new(Some(StringList::new(&if is_ar { vec!["خلفية النص: افتراضي (تنسيق الملف)","إطار + ظل","صندوق أسود","إطار سميك"] } else { vec!["BG: Default (File Style)","Outline + Shadow","Black Box","Thick Outline"] })), gtk::Expression::NONE);
+    let mut font_names: Vec<String> = sub_box
+        .pango_context()
+        .font_map()
+        .map(|fm| fm.list_families().into_iter().map(|f| f.name().to_string()).collect())
+        .unwrap_or_default();
+    font_names.sort_by_key(|a| a.to_lowercase());
+    font_names.dedup();
+    let mut font_items = vec![if is_ar { "خط الترجمة: افتراضي (تنسيق الملف)".to_string() } else { "Subtitle Font: Default (File Style)".to_string() }];
+    font_items.extend(font_names);
+    let font_refs: Vec<&str> = font_items.iter().map(|x| x.as_str()).collect();
+    let sub_font_dd = DropDown::new(Some(StringList::new(&font_refs)), Some(gtk::PropertyExpression::new(gtk::StringObject::static_type(), gtk::Expression::NONE, "string")));
+    sub_font_dd.set_enable_search(true);
+    sub_font_dd.set_hexpand(true);
+    let sub_font_val: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
+
+    let style_row = Box::builder().orientation(Orientation::Horizontal).spacing(16).build();
+    let sub_bold_chk = gtk::CheckButton::with_label(if is_ar { "عريض (Bold)" } else { "Bold" });
+    let sub_italic_chk = gtk::CheckButton::with_label(if is_ar { "مائل (Italic)" } else { "Italic" });
+    style_row.append(&sub_bold_chk);
+    style_row.append(&sub_italic_chk);
+
+    let sub_outline_dd = DropDown::new(Some(StringList::new(&if is_ar {
+        vec![
+            "حدود النص (Outline): افتراضي (تنسيق الملف)",
+            "0 — بدون حدود (0px - None)",
+            "1 — حدود خفيفة (1px - Subtle)",
+            "2 — حدود قياسية واضحة (2px - Standard)",
+            "3 — حدود سميكة (3px - Thick)",
+            "4 — حدود عريضة جداً (4px - Extra Thick)",
+            "5 — خلفية صندوق أسود معتم (Black Box)",
+        ]
+    } else {
+        vec![
+            "Text Outline: Default (File Style)",
+            "0 — No Outline (0px)",
+            "1 — Subtle Outline (1px)",
+            "2 — Standard Clear Outline (2px)",
+            "3 — Thick Outline (3px)",
+            "4 — Extra Thick Outline (4px)",
+            "5 — Opaque Black Box Background",
+        ]
+    })), gtk::Expression::NONE);
+
+    let sub_shadow_dd = DropDown::new(Some(StringList::new(&if is_ar {
+        vec![
+            "ظل النص (Shadow): افتراضي (تنسيق الملف)",
+            "0 — بدون ظل (0px - None)",
+            "1 — ظل خفيف (1px - Soft)",
+            "2 — ظل متوسط واضح (2px - Medium)",
+            "3 — ظل عميق (3px - Deep)",
+            "4 — ظل بارز جداً (4px - Heavy)",
+        ]
+    } else {
+        vec![
+            "Text Shadow: Default (File Style)",
+            "0 — No Shadow (0px)",
+            "1 — Soft Shadow (1px)",
+            "2 — Medium Clear Shadow (2px)",
+            "3 — Deep Shadow (3px)",
+            "4 — Heavy Shadow (4px)",
+        ]
+    })), gtk::Expression::NONE);
+
     let sub_delay = Entry::builder().placeholder_text(if is_ar { "تقديم/تأخير بالثواني (1.5 أو -2)" } else { "Offset in sec (1.5 or -2)" }).build();
     let sub_lang = Entry::builder().placeholder_text(if is_ar { "رمز اللغة (ara / eng)" } else { "Language code (ara / eng)" }).build();
     sub_box.append(&hb_bar);
-    sub_box.append(&tracks_list_box); sub_box.append(&sub_row); sub_box.append(&sub_en); sub_box.append(&sub_mode); sub_box.append(&sub_size); sub_box.append(&sub_col); sub_box.append(&sub_bg); sub_box.append(&sub_delay); sub_box.append(&sub_lang);
+    sub_box.append(&tracks_list_box); sub_box.append(&sub_row); sub_box.append(&sub_en); sub_box.append(&sub_mode);
+    sub_box.append(&sub_font_dd); sub_box.append(&style_row);
+    sub_box.append(&sub_size); sub_box.append(&sub_col); sub_box.append(&sub_outline_dd); sub_box.append(&sub_shadow_dd);
+    sub_box.append(&sub_delay); sub_box.append(&sub_lang);
+    for w in [&sub_mode, &sub_font_dd, &sub_size, &sub_col, &sub_outline_dd, &sub_shadow_dd] { w.set_size_request(110, -1); }
     view_stack.add_titled_with_icon(&wrap_in_scroll(&sub_box), Some("subtitles"), if is_ar { "الترجمة" } else { "Subtitles" }, "media-view-subtitles-symbolic");
     let scan_tracks_fn: Rc<dyn Fn()> = {
         let (tlb, tcs, sel_f, late_refresh) = (tracks_list_box.clone(), track_checks.clone(), selected_file.clone(), late_refresh.clone());
@@ -1499,6 +1705,7 @@ fn build_ui(app: &adw::Application) {
     let vf_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
     let vf_dropdown = make_dropdown(&caps.video_filters, true);
     vf_dropdown.set_hexpand(true);
+    vf_dropdown.set_size_request(110, -1);
     let vf_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label(if is_arabic_system() { "شرح الفلتر" } else { "Filter Help" }).build()).build();
     let add_vf_btn = Button::with_label((if is_arabic_system() { "➕ إضافة" } else { "➕ Add" }));
     vf_row.append(&vf_dropdown);
@@ -1699,28 +1906,28 @@ fn build_ui(app: &adw::Application) {
     let status_label = Label::new(Some((if is_arabic_system() { "جاهز للعمل" } else { "Ready" })));
     status_label.set_wrap(true);
 
-    let buttons_row = Box::builder().orientation(Orientation::Horizontal).spacing(12).build();
-    let build_cmd_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("view-refresh-symbolic").label(if is_arabic_system() { "تحديث الأمر من الحقول" } else { "Refresh Command" }).build()).build();
+    let buttons_row = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).column_spacing(8).row_spacing(6).max_children_per_line(4).build();
+    let build_cmd_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("view-refresh-symbolic").label(if is_arabic_system() { "تحديث الأمر" } else { "Refresh Command" }).build()).build();
     let convert_btn = Button::with_label((if is_arabic_system() { "🚀 بدء التحويل" } else { "🚀 Start Encoding" }));
     convert_btn.add_css_class("suggested-action");
     let cancel_btn = Button::with_label((if is_arabic_system() { "🛑 إيقاف" } else { "🛑 Cancel" }));
     cancel_btn.add_css_class("destructive-action");
     cancel_btn.set_sensitive(false);
 
-    buttons_row.append(&build_cmd_btn);
-    buttons_row.append(&convert_btn);
-    let (ws, es, ms, szs, cls, bgs) = (window.downgrade(), sub_en.clone(), sub_mode.clone(), sub_size.clone(), sub_col.clone(), sub_bg.clone());
-    sub_sel_btn.connect_clicked(move |_| { if let Some(w) = ws.upgrade() { let (ec, mc, szc, clc, bgc) = (es.clone(), ms.clone(), szs.clone(), cls.clone(), bgs.clone()); FileDialog::builder().build().open(Some(&w), gio::Cancellable::NONE, move |r| { if let Ok(f) = r { if let Some(p) = f.path() { let ps = p.to_string_lossy().to_string(); ec.set_text(&ps); if mc.selected()==0 { mc.set_selected(1); } if ps.to_lowercase().ends_with(".ass") { szc.set_selected(0); clc.set_selected(0); bgc.set_selected(0); } } } }); } });
+    buttons_row.insert(&build_cmd_btn, -1);
+    buttons_row.insert(&convert_btn, -1);
+    let (ws, es, ms, szs, cls, outs, shds) = (window.downgrade(), sub_en.clone(), sub_mode.clone(), sub_size.clone(), sub_col.clone(), sub_outline_dd.clone(), sub_shadow_dd.clone());
+    sub_sel_btn.connect_clicked(move |_| { if let Some(w) = ws.upgrade() { let (ec, mc, szc, clc, outc, shdc) = (es.clone(), ms.clone(), szs.clone(), cls.clone(), outs.clone(), shds.clone()); FileDialog::builder().build().open(Some(&w), gio::Cancellable::NONE, move |r| { if let Ok(f) = r { if let Some(p) = f.path() { let ps = p.to_string_lossy().to_string(); ec.set_text(&ps); if mc.selected()==0 { mc.set_selected(1); } if ps.to_lowercase().ends_with(".ass") { szc.set_selected(0); clc.set_selected(0); outc.set_selected(0); shdc.set_selected(0); } } } }); } });
     let (ec2, mc2) = (sub_en.clone(), sub_mode.clone()); sub_clr_btn.connect_clicked(move |_| { ec2.set_text(""); mc2.set_selected(0); });
     let open_dir_btn = Button::with_label(if is_ar { "📂 فتح المجلد" } else { "📂 Open Folder" });
     let (so, oo) = (selected_file.clone(), output_name_entry.clone());
     open_dir_btn.connect_clicked(move |_| { let c = oo.text().trim().to_string(); if !c.is_empty() { open_dir(&c); } else if let Some(ref i) = *so.borrow() { open_dir(i); } });
 
-    buttons_row.append(&cancel_btn);
+    buttons_row.insert(&cancel_btn, -1);
     for b in [&build_cmd_btn, &convert_btn, &cancel_btn, &open_dir_btn] {
         b.set_valign(gtk::Align::Center);
     }
-    buttons_row.append(&open_dir_btn);
+    buttons_row.insert(&open_dir_btn, -1);
     status_label.set_hexpand(true);
     status_label.set_halign(gtk::Align::End);
     status_label.set_valign(gtk::Align::Center);
@@ -1776,7 +1983,7 @@ fn build_ui(app: &adw::Application) {
         let ac_en = channels_entry.clone();
         let vf_en = vf_chain_entry.clone();
         let af_en = af_chain_entry.clone();
-        let eg_en = extra_global_args.clone(); let ch_d = chroma_dd.clone(); let (px_d, tcs_d, s_en, s_md, s_sz, s_cl, s_bg, s_dl, s_lg) = (pix_dd.clone(), track_checks.clone(), sub_en.clone(), sub_mode.clone(), sub_size.clone(), sub_col.clone(), sub_bg.clone(), sub_delay.clone(), sub_lang.clone());
+        let eg_en = extra_global_args.clone(); let ch_d = chroma_dd.clone(); let (px_d, tcs_d, s_en, s_md, s_sz, s_cl, s_out, s_shd, s_fnt, s_bld, s_itl, s_dl, s_lg) = (pix_dd.clone(), track_checks.clone(), sub_en.clone(), sub_mode.clone(), sub_size.clone(), sub_col.clone(), sub_outline_dd.clone(), sub_shadow_dd.clone(), sub_font_val.clone(), sub_bold_chk.clone(), sub_italic_chk.clone(), sub_delay.clone(), sub_lang.clone());
 
         move || -> Option<Vec<String>> {
             let input = sel.borrow().clone()?;
@@ -2064,9 +2271,29 @@ fn build_ui(app: &adw::Application) {
             if !vf_en.text().trim().is_empty() { vfs.push(vf_en.text().trim().to_string()); }
             if sm == 1 && (!sp.is_empty() || burn_internal) {
                 let mut st = Vec::new();
+                let f_fam = s_fnt.borrow().trim().to_string();
+                if !f_fam.is_empty() { st.push(format!("FontName={}", f_fam.replace(',', " "))); }
+                if s_bld.is_active() { st.push("Bold=1".into()); }
+                if s_itl.is_active() { st.push("Italic=1".into()); }
                 if s_sz.selected() > 0 { st.push(format!("FontSize={}", ["","16","20","24","28","34"][s_sz.selected() as usize])); }
                 if s_cl.selected() > 0 { st.push(format!("PrimaryColour={}", ["","&H00FFFFFF","&H0000FFFF","&H00FFFF00","&H0000FF00"][s_cl.selected() as usize])); }
-                if s_bg.selected() == 1 { st.push("BorderStyle=1,Outline=1.5,Shadow=1".into()); } else if s_bg.selected() == 2 { st.push("BorderStyle=3,BackColour=&H80000000".into()); } else if s_bg.selected() == 3 { st.push("BorderStyle=1,Outline=2.5,Shadow=0".into()); }
+                match s_out.selected() {
+                    1 => st.push("BorderStyle=1,Outline=0".into()),
+                    2 => st.push("BorderStyle=1,Outline=1".into()),
+                    3 => st.push("BorderStyle=1,Outline=2".into()),
+                    4 => st.push("BorderStyle=1,Outline=3".into()),
+                    5 => st.push("BorderStyle=1,Outline=4".into()),
+                    6 => st.push("BorderStyle=3,BackColour=&H80000000".into()),
+                    _ => {}
+                }
+                match s_shd.selected() {
+                    1 => st.push("Shadow=0".into()),
+                    2 => st.push("Shadow=1".into()),
+                    3 => st.push("Shadow=2".into()),
+                    4 => st.push("Shadow=3".into()),
+                    5 => st.push("Shadow=4".into()),
+                    _ => {}
+                }
                 let sub_src = if !sp.is_empty() {
                     format!("subtitles='{}'", escape_sub(&sp))
                 } else {
@@ -2612,7 +2839,22 @@ fn build_ui(app: &adw::Application) {
         let f3 = update_chroma_warn.clone();
         pix_dd.connect_selected_notify(move |_| f3());
     }
-    for dd in [&format_dropdown, &preset_dropdown, &audio_dropdown, &pix_dd, &chroma_dd, &sub_mode, &sub_size, &sub_col, &sub_bg] {
+    {
+        let (sfv, rp_f) = (sub_font_val.clone(), refresh_preview.clone());
+        sub_font_dd.connect_selected_notify(move |dd| {
+            if dd.selected() == 0 {
+                *sfv.borrow_mut() = String::new();
+            } else {
+                *sfv.borrow_mut() = get_dropdown_text(dd, "");
+            }
+            rp_f();
+        });
+        let rp_b = refresh_preview.clone();
+        sub_bold_chk.connect_toggled(move |_| rp_b());
+        let rp_i = refresh_preview.clone();
+        sub_italic_chk.connect_toggled(move |_| rp_i());
+    }
+    for dd in [&format_dropdown, &preset_dropdown, &audio_dropdown, &pix_dd, &chroma_dd, &sub_mode, &sub_size, &sub_col, &sub_outline_dd, &sub_shadow_dd] {
         let rp = refresh_preview.clone();
         dd.connect_selected_notify(move |_| rp());
     }
@@ -3072,8 +3314,23 @@ fn build_ui(app: &adw::Application) {
     main_vbox.append(&view_stack);
     main_vbox.append(&bottom_box);
 
+    let bottom_switcher = adw::ViewSwitcherBar::builder()
+        .stack(&view_stack)
+        .reveal(false)
+        .build();
+    let win_title = adw::WindowTitle::new("FFmpeg Studio", "");
+    let bp = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+        adw::BreakpointConditionLengthType::MaxWidth,
+        780.0,
+        adw::LengthUnit::Px,
+    ));
+    bp.add_setter(&header, "title-widget", Some(&win_title.to_value()));
+    bp.add_setter(&bottom_switcher, "reveal", Some(&true.to_value()));
+    window.add_breakpoint(bp);
+
     let toolbar_view = adw::ToolbarView::new();
     toolbar_view.add_top_bar(&header);
+    toolbar_view.add_bottom_bar(&bottom_switcher);
     toolbar_view.set_content(Some(&main_vbox));
 
     window.set_content(Some(&toolbar_view));

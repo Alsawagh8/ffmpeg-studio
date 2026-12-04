@@ -1,9 +1,7 @@
 ## What's New in v0.5.4
 
-* **Vulkan Video + Filters & 10-bit Fix (`h264_vulkan` / `hevc_vulkan` / `av1_vulkan`):** Merged `-vf` and `-filter:v` chains into a single unified filtergraph with `format=...,hwupload` guaranteed at the very end, added `-init_hw_device vulkan` and `-filter_hw_device` in execution mode, and added automatic runtime probing of 10-bit `p010` Vulkan support with seamless `nv12` fallback.
-* **Automatic Version-Upgrade & Cache Cleanup (All Platforms):**
-  * **Built-in Cross-Platform Cleanup (`Windows`, `Flatpak`, `AppImage`, `Linux`):** On first launch of any new version, FFmpeg Studio automatically removes stale capability caches and temporary preview/concat files from previous versions before probing fresh capabilities.
-  * **Windows Installer (`Inno Setup`):** Automatically closes any running older instance and wipes the previous installation folder plus `%LOCALAPPDATA%` and `%TEMP%` cache files before installing the new build.
+* **Smoother GPU Video Conversion with Filters & 10-bit Mode:** Fixed an issue where hardware-accelerated conversion (`Vulkan Video`) could stop when combined with video filters (such as denoising, resizing, or color adjustments) or 10-bit color mode. The app now automatically picks the best compatible settings for your graphics card so conversions run smoothly without errors.
+* **Clean Automatic Updates Across All Platforms:** Whenever you install or open a new version on Windows or Linux (`Flatpak`, `AppImage`, `Arch`), FFmpeg Studio now automatically removes leftover temporary files and old cache from previous versions for a clean, trouble-free upgrade.
 
 ---
 
@@ -11,9 +9,7 @@
 
 ## ما الجديد في الإصدار v0.5.4
 
-* **إصلاح ترميز Vulkan Video مع الفلاتر ووضع 10-بت (`h264_vulkan` / `hevc_vulkan` / `av1_vulkan`):** دمج خيارات `-vf` و `-filter:v` في سلسلة واحدة متكاملة مع ضمان وضع `format=...,hwupload` في نهايتها دائماً، وتمرير `-init_hw_device vulkan` و `-filter_hw_device` أثناء التشغيل الفعلي، وفحص دعم 10-بت (`p010`) تلقائياً مع العودة السلسة إلى `nv12` عند الحاجة.
-* **المسح التلقائي للإصدار السابق والكاش عند التحديث (جميع المنصات):**
-  * **تنظيف مدمج لجميع النسخ (`Windows`, `Flatpak`, `AppImage`, `Linux`):** عند أول تشغيل لأي إصدار جديد، يمسح البرنامج تلقائياً ملفات الكاش والملفات المؤقتة المتبقية من الإصدار السابق ويبني كاشاً جديداً نظيفاً.
-  * **مثبّت ويندوز (`Inno Setup`):** يغلق أي نسخة قديمة مفتوحة ويمسح مجلد الإصدار السابق وجميع ملفات الكاش في `%LOCALAPPDATA%` و `%TEMP%` قبل تثبيت التحديث الجديد.
+* **تحويل أسرع وأكثر استقراراً بكرت الشاشة (`Vulkan`) مع الفلاتر والألوان العالية (`10-bit`):** تم حل مشكلة كانت تؤدي إلى توقف التحويل عند استخدام تسريع كرت الشاشة مع فلاتر الفيديو (مثل تنقية الصورة أو تغيير الأبعاد أو تحسين الألوان) أو وضع 10-بت. أصبح البرنامج الآن يضبط الإعدادات المتوافقة مع كرت شاشتك تلقائياً لتعمل بسلاسة دون أخطاء.
+* **تحديث نظيف وتلقائي على جميع الأنظمة:** عند تثبيت أو تشغيل أي إصدار جديد على ويندوز أو لينكس (`Flatpak` / `AppImage`)، يقوم البرنامج تلقائياً بمسح الملفات المؤقتة والكاش القديم من الإصدار السابق ليبدأ الإصدار الجديد بنظافة تامة.
 
 </div>

@@ -1,6 +1,6 @@
 # Maintainer: Alsawagh8 <https://github.com/Alsawagh8/ffmpeg-studio>
 pkgname=ffmpeg-studio
-pkgver=0.5.3
+pkgver=0.5.4
 pkgrel=1
 pkgdesc="Modern, fast native GUI for FFmpeg built with Rust, GTK4 & Libadwaita"
 arch=('x86_64')

@@ -108,6 +108,16 @@ fn test_hw_encoder_works(name: &str) -> bool {
     cmd.output().map(|o| o.status.success()).unwrap_or(false)
 }
 
+fn test_vulkan_10bit_works(name: &str) -> bool {
+    new_std_cmd("ffmpeg").args([
+        "-hide_banner", "-loglevel", "error",
+        "-init_hw_device", "vulkan=vk:0", "-filter_hw_device", "vk",
+        "-f", "lavfi", "-i", "color=black:s=256x256:d=0.04",
+        "-vf", "format=p010,hwupload",
+        "-c:v", name, "-f", "null", "-",
+    ]).output().map(|o| o.status.success()).unwrap_or(false)
+}
+
 fn format_hw_encoder_label(name: &str) -> String {
     let tag = if name.ends_with("_vulkan") {
         " (Vulkan GPU)"
@@ -250,16 +260,49 @@ struct FfmpegCapabilities {
 }
 
 impl FfmpegCapabilities {
-    fn cache_path() -> Option<PathBuf> {
-        let base = std::env::var_os("XDG_CACHE_HOME")
+    fn cache_base_dir() -> Option<PathBuf> {
+        std::env::var_os("XDG_CACHE_HOME")
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))?;
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+    }
+
+    fn cleanup_stale_version_cache() {
+        let cur_ver = env!("CARGO_PKG_VERSION");
+        if let Some(base) = Self::cache_base_dir() {
+            let stamp = base.join("ffmpeg-studio-version.txt");
+            let prev_ver = std::fs::read_to_string(&stamp).unwrap_or_default();
+            if prev_ver.trim() != cur_ver {
+                if let Ok(entries) = std::fs::read_dir(&base) {
+                    for e in entries.flatten() {
+                        let name = e.file_name().to_string_lossy().to_string();
+                        if (name.starts_with("ffmpeg-studio-caps-") || name.starts_with("ffmpeg-gui-caps-")) && name.ends_with(".cache") {
+                            let _ = std::fs::remove_file(e.path());
+                        }
+                    }
+                }
+                if let Ok(tmp_entries) = std::fs::read_dir(std::env::temp_dir()) {
+                    for e in tmp_entries.flatten() {
+                        let name = e.file_name().to_string_lossy().to_string();
+                        if name.starts_with("ffmpeg_studio_") || name.starts_with("ffmpeg_gui_") || name.starts_with("ffstudio_") {
+                            let _ = std::fs::remove_file(e.path());
+                        }
+                    }
+                }
+                let _ = std::fs::create_dir_all(&base);
+                let _ = std::fs::write(&stamp, cur_ver);
+            }
+        }
+    }
+
+    fn cache_path() -> Option<PathBuf> {
+        let base = Self::cache_base_dir()?;
         let lang = if is_arabic_system() { "ar" } else { "en" };
-        Some(base.join(format!("ffmpeg-studio-caps-{}-v6.cache", lang)))
+        Some(base.join(format!("ffmpeg-studio-caps-{}-{}.cache", env!("CARGO_PKG_VERSION"), lang)))
     }
 
     fn detect() -> Self {
+        Self::cleanup_stale_version_cache();
         let ff_sig = new_std_cmd("ffmpeg")
             .arg("-version")
             .output()
@@ -1094,7 +1137,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.5.3")
+        .title("FFmpeg Studio v0.5.4")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -1142,7 +1185,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.5.3")
+                .version("0.5.4")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .website("https://github.com/Alsawagh8/ffmpeg-studio")
@@ -2459,33 +2502,44 @@ fn build_ui(app: &adw::Application) {
                         if vc_low == "vp9_qsv" && !ev.contains("-low_power") {
                             args.extend(["-low_power".into(), "1".into()]);
                         }
+                        let merge_vf_chain = |args_v: &mut Vec<String>, suffix: Option<&str>| {
+                            let mut parts: Vec<String> = Vec::new();
+                            let mut i = 0;
+                            while i < args_v.len() {
+                                if (args_v[i] == "-vf" || args_v[i] == "-filter:v") && i + 1 < args_v.len() {
+                                    let val = args_v[i + 1].trim().to_string();
+                                    if !val.is_empty() { parts.push(val); }
+                                    args_v.drain(i..=i + 1);
+                                } else {
+                                    i += 1;
+                                }
+                            }
+                            if let Some(sfx) = suffix {
+                                parts = parts.into_iter()
+                                    .map(|p| p.replace("format=p010,hwupload", "").replace("format=nv12,hwupload", "").replace("hwupload", "").trim_matches(',').to_string())
+                                    .filter(|p| !p.is_empty())
+                                    .collect();
+                                parts.push(sfx.to_string());
+                            }
+                            if !parts.is_empty() {
+                                args_v.extend(["-vf".into(), parts.join(",")]);
+                            }
+                        };
                         if vc_low.ends_with("_vulkan") {
                             if !ev.contains("-init_hw_device") {
                                 args.insert(0, "vulkan=vk:0".into());
                                 args.insert(0, "-init_hw_device".into());
                                 args.extend(["-filter_hw_device".into(), "vk".into()]);
                             }
-                            let vk_fmt = if want_10bit { "format=p010,hwupload" } else { "format=nv12,hwupload" };
-                            if let Some(vf_idx) = args.iter().position(|x| x == "-vf") {
-                                if let Some(existing_vf) = args.get_mut(vf_idx + 1) {
-                                    if !existing_vf.contains("hwupload") { *existing_vf = format!("{},{}", existing_vf, vk_fmt); }
-                                }
-                            } else if !ev.contains("-vf") {
-                                args.extend(["-vf".into(), vk_fmt.into()]);
-                            }
+                            let vk_fmt = if want_10bit && test_vulkan_10bit_works(&vc_low) { "format=p010,hwupload" } else { "format=nv12,hwupload" };
+                            merge_vf_chain(&mut args, Some(vk_fmt));
                         } else if vc_low.ends_with("_vaapi") {
                             if !ev_en.text().contains("-profile") && (vc_low.contains("hevc") || vc_low.contains("265")) {
                                 if hw_ch > 0 { args.extend(["-profile:v".into(), "rext".into()]); }
                                 else if want_10bit { args.extend(["-profile:v".into(), "main10".into()]); }
                             }
                             let vaapi_fmt = if hw_ch == 1 { "format=y210,hwupload" } else if hw_ch == 2 { "format=yuv444p,hwupload" } else if want_10bit { "format=p010,hwupload" } else { "format=nv12,hwupload" };
-                            if let Some(vf_idx) = args.iter().position(|x| x == "-vf") {
-                                if let Some(existing_vf) = args.get_mut(vf_idx + 1) {
-                                    if !existing_vf.contains("hwupload") { *existing_vf = format!("{},{}", existing_vf, vaapi_fmt); }
-                                }
-                            } else if !ev.contains("-vf") {
-                                args.extend(["-vf".into(), vaapi_fmt.into()]);
-                            }
+                            merge_vf_chain(&mut args, Some(vaapi_fmt));
                         } else if vc_low != "h264_amf" {
                             if !ev_en.text().contains("-profile") {
                                 if vc_low.contains("hevc") || vc_low.contains("265") {
@@ -2642,11 +2696,36 @@ fn build_ui(app: &adw::Application) {
                 };
                 vfs.push(if st.is_empty() { sub_src } else { format!("{}:force_style='{}'", sub_src, st.join(",")) });
             }
-            if cfg!(target_os = "linux") && vc.ends_with("_vaapi") && !ev_en.text().contains("hwupload") {
-                let va_fmt = if px_d.selected() == 1 || (px_d.selected() == 3 && is_source_10bit(&input)) { "format=p010,hwupload" } else { "format=nv12,hwupload" };
-                vfs.push(va_fmt.to_string());
+            let mut merged_vfs: Vec<String> = Vec::new();
+            let mut idx_f = 0;
+            while idx_f < args.len() {
+                if (args[idx_f] == "-vf" || args[idx_f] == "-filter:v") && idx_f + 1 < args.len() {
+                    let v = args[idx_f + 1].trim().to_string();
+                    if !v.is_empty() { merged_vfs.push(v); }
+                    args.drain(idx_f..=idx_f + 1);
+                } else {
+                    idx_f += 1;
+                }
             }
-            if !vfs.is_empty() { args.extend(["-vf".into(), vfs.join(",")]); }
+            merged_vfs.extend(vfs);
+            if vc.ends_with("_vulkan") {
+                if !args.iter().any(|x| x == "-init_hw_device") {
+                    args.insert(0, "vulkan=vk:0".into());
+                    args.insert(0, "-init_hw_device".into());
+                    args.extend(["-filter_hw_device".into(), "vk".into()]);
+                }
+                merged_vfs = merged_vfs.into_iter()
+                    .map(|p| p.replace("format=p010,hwupload", "").replace("format=nv12,hwupload", "").replace("hwupload", "").trim_matches(',').to_string())
+                    .filter(|p| !p.is_empty())
+                    .collect();
+                let vk_10 = px_d.selected() == 1 || (px_d.selected() == 3 && is_source_10bit(&input));
+                let vk_fmt = if vk_10 && test_vulkan_10bit_works(&vc) { "format=p010,hwupload" } else { "format=nv12,hwupload" };
+                merged_vfs.push(vk_fmt.to_string());
+            } else if cfg!(target_os = "linux") && vc.ends_with("_vaapi") && !merged_vfs.iter().any(|p| p.contains("hwupload")) {
+                let va_fmt = if px_d.selected() == 1 || (px_d.selected() == 3 && is_source_10bit(&input)) { "format=p010,hwupload" } else { "format=nv12,hwupload" };
+                merged_vfs.push(va_fmt.to_string());
+            }
+            if !merged_vfs.is_empty() { args.extend(["-vf".into(), merged_vfs.join(",")]); }
             if !af_en.text().trim().is_empty() { args.extend(["-af".into(), af_en.text().trim().to_string()]); }
             let ext_c = get_dropdown_text(&fmt_dd, "mp4").to_lowercase(); let is_mp4 = ext_c == "mp4" || ext_c == "mov";
             if !["mp3","m4a","flac","wav","opus","ogg"].contains(&ext_c.as_str()) {

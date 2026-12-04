@@ -1,6 +1,7 @@
 #!/bin/bash
 set -e
 echo "Building FFmpeg Studio (Release)..."
+rm -f ~/.cache/ffmpeg-studio-caps-*.cache ~/.cache/ffmpeg-gui-caps-*.cache ~/.cache/ffmpeg-studio-version.txt /tmp/ffmpeg_studio_* /tmp/ffstudio_*
 cargo build --release
 
 mkdir -p ~/.local/bin ~/.local/share/icons/hicolor/scalable/apps ~/.local/share/applications

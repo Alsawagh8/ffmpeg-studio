@@ -25,7 +25,11 @@
 ## 🎥 Video Demo
 
 
-https://github.com/user-attachments/assets/cc991585-9983-4df9-ade5-737e93852f4b
+
+
+https://github.com/user-attachments/assets/ca78358e-2033-4805-963b-f7bd480cb6a4
+
+
 
 
 ---

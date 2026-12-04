@@ -1094,7 +1094,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.5.2")
+        .title("FFmpeg Studio v0.5.3")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -1142,7 +1142,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.5.2")
+                .version("0.5.3")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .website("https://github.com/Alsawagh8/ffmpeg-studio")
@@ -1496,9 +1496,9 @@ fn build_ui(app: &adw::Application) {
     video_box.append(&vframes_lbl);
 
     let vf_mode_dd = DropDown::from_strings(if is_ar {
-        &["لقطة واحدة عند وقت محدد", "لقطة كل X ثانية", "لقطات تغيّر المشهد تلقائياً"]
+        &["لقطة واحدة عند وقت محدد", "لقطة كل X ثانية", "لقطات تغيّر المشهد تلقائياً", "استخراج جميع فريمات الفيديو بالكامل (كل فريم)"]
     } else {
-        &["Single Frame at Timestamp", "1 Frame Every N Seconds", "Scene Change Keyframes"]
+        &["Single Frame at Timestamp", "1 Frame Every N Seconds", "Scene Change Keyframes", "Extract All Video Frames (Every Frame)"]
     });
     vf_mode_dd.set_hexpand(true);
     let vf_val_en = Entry::builder().text("00:00:05").placeholder_text(if is_ar { "الوقت (00:01:30) أو الثواني (5)" } else { "Timestamp (00:01:30) or Seconds (5)" }).width_chars(14).build();
@@ -1514,10 +1514,12 @@ fn build_ui(app: &adw::Application) {
     {
         let ve_m = vf_val_en.clone();
         vf_mode_dd.connect_selected_notify(move |dd| {
+            ve_m.set_visible(dd.selected() != 3);
             match dd.selected() {
                 0 => ve_m.set_text("00:00:05"),
                 1 => ve_m.set_text("5"),
-                _ => ve_m.set_text("0.35"),
+                2 => ve_m.set_text("0.35"),
+                _ => {}
             }
         });
     }
@@ -1838,8 +1840,12 @@ fn build_ui(app: &adw::Application) {
     let img_q_scale = gtk::Scale::with_range(Orientation::Horizontal, 10.0, 100.0, 5.0);
     img_q_scale.set_value(85.0);
     img_q_scale.set_draw_value(true);
-    img_q_scale.set_hexpand(true);
+    img_q_scale.set_value_pos(gtk::PositionType::Right);
+    img_q_scale.set_size_request(150, -1);
+    img_q_scale.set_valign(gtk::Align::Center);
     let img_q_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
+    img_fmt_dd.set_hexpand(true);
+    img_q_row.append(&img_fmt_dd);
     img_q_row.append(&Label::new(Some(if is_ar { "الجودة (%):" } else { "Quality (%):" })));
     img_q_row.append(&img_q_scale);
 
@@ -1867,16 +1873,351 @@ fn build_ui(app: &adw::Application) {
         vec!["Color Enhance: None", "Sharpen Details", "Boost Contrast & Brightness", "Classic Grayscale", "Warm Cinematic Tone"]
     })), gtk::Expression::NONE);
 
-    img_box.append(&Label::new(Some(if is_ar { "صيغة الصورة الناتجة:" } else { "Output Image Format:" })));
-    img_box.append(&img_fmt_dd);
     img_box.append(&img_q_row);
-    img_box.append(&Label::new(Some(if is_ar { "تغيير الأبعاد والحجم:" } else { "Resize & Dimensions:" })));
-    img_box.append(&img_size_dd);
-    img_box.append(&img_wh_row);
     let img_tr_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).homogeneous(true).build();
+    img_tr_row.append(&img_size_dd);
     img_tr_row.append(&img_rot_dd);
     img_tr_row.append(&img_fx_dd);
+    let status_label = Label::new(Some((if is_arabic_system() { "جاهز للعمل" } else { "Ready" })));
+    status_label.set_wrap(true);
     img_box.append(&img_tr_row);
+    img_box.append(&img_wh_row);
+
+    let m2v_sep = gtk::Separator::new(Orientation::Horizontal);
+    m2v_sep.set_margin_top(10);
+    img_box.append(&m2v_sep);
+
+    let m2v_lbl = Label::builder()
+        .label(if is_ar { "🎞️ دمج الصور والفريمات إلى فيديو (Merge Images / Frames into Video)" } else { "🎞️ Merge Images / Frames into Video" })
+        .xalign(0.0).build();
+    m2v_lbl.add_css_class("heading");
+    img_box.append(&m2v_lbl);
+
+    let m2v_files: Rc<RefCell<Vec<PathBuf>>> = Rc::new(RefCell::new(Vec::new()));
+    let m2v_audio: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
+    let m2v_out_dir: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
+    let m2v_child: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
+
+    let align_btn_start = |btn: &Button| {
+        if let Some(child) = btn.child() {
+            if let Ok(lbl) = child.downcast::<Label>() {
+                lbl.set_xalign(0.0);
+                lbl.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+            }
+        }
+    };
+
+    let m2v_src_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
+    let m2v_folder_btn = Button::with_label(if is_ar { "📂 اختر مجلد الفريمات" } else { "📂 Select Frames Folder" });
+    m2v_folder_btn.set_hexpand(true);
+    let m2v_files_btn = Button::with_label(if is_ar { "🖼️ اختر صوراً محددة" } else { "🖼️ Select Multiple Images" });
+    m2v_files_btn.set_hexpand(true);
+    let m2v_clr_btn = Button::with_label("🗑️");
+    m2v_src_row.append(&m2v_folder_btn);
+    m2v_src_row.append(&m2v_files_btn);
+    m2v_src_row.append(&m2v_clr_btn);
+    img_box.append(&m2v_src_row);
+
+    let m2v_info_lbl = Label::builder()
+        .label(if is_ar { "لم يتم اختيار صور بعد (يدعم PNG, JPG, WebP, AVIF, BMP)" } else { "No images selected yet (supports PNG, JPG, WebP, AVIF, BMP)" })
+        .xalign(0.0).wrap(true).build();
+    img_box.append(&m2v_info_lbl);
+
+    let m2v_opts_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).homogeneous(true).build();
+    let m2v_fps_dd = DropDown::new(Some(StringList::new(&if is_ar {
+        vec!["30 FPS (فيديو قياسي)", "60 FPS (فيديو ناعم 60 إطار)", "24 FPS (سينمائي)", "15 FPS (أنميشن / تايم لابس)", "1 FPS (عرض شرائح — 1 ثانية/صورة)", "0.33 FPS (عرض شرائح — 3 ثوانٍ/صورة)", "مخصص (أدخل عدد الفريمات FPS)"]
+    } else {
+        vec!["30 FPS (Standard Video)", "60 FPS (Smooth 60fps)", "24 FPS (Cinema)", "15 FPS (Animation / Timelapse)", "1 FPS (Slideshow — 1 sec/image)", "0.33 FPS (Slideshow — 3 sec/image)", "Custom (Enter FPS)"]
+    })), gtk::Expression::NONE);
+    let m2v_custom_fps_en = Entry::builder().placeholder_text(if is_ar { "أدخل عدد الفريمات (مثال: 18 أو 23.976)" } else { "Enter custom FPS (e.g. 18, 23.976)" }).build();
+    m2v_custom_fps_en.set_visible(false);
+
+    let m2v_res_dd = DropDown::new(Some(StringList::new(&if is_ar {
+        vec!["الأبعاد: 1920x1080 (Full HD — ملء الشاشة 16:9)", "الأبعاد: 1920x1080 (Full HD — مع حواف 4:3)", "الأبعاد: 3840x2160 (4K UHD — ملء الشاشة 16:9)", "الأبعاد: 1280x720 (HD — ملء الشاشة 16:9)", "الأبعاد: أصلية حسب أول صورة"]
+    } else {
+        vec!["Size: 1920x1080 (Full HD — 16:9 Fill)", "Size: 1920x1080 (Full HD — Keep Aspect)", "Size: 3840x2160 (4K UHD — 16:9 Fill)", "Size: 1280x720 (HD — 16:9 Fill)", "Size: Original (First Image)"]
+    })), gtk::Expression::NONE);
+    m2v_opts_row.append(&m2v_fps_dd);
+    m2v_opts_row.append(&m2v_res_dd);
+    img_box.append(&m2v_opts_row);
+    img_box.append(&m2v_custom_fps_en);
+
+    let m2v_aud_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
+    let m2v_aud_btn = Button::with_label(if is_ar { "🎵 صوت اختياري: بدون" } else { "🎵 Optional Audio: None" });
+    m2v_aud_btn.set_hexpand(true);
+    align_btn_start(&m2v_aud_btn);
+    let m2v_aud_clr = Button::with_label("🗑️");
+    m2v_aud_row.append(&m2v_aud_btn);
+    m2v_aud_row.append(&m2v_aud_clr);
+    img_box.append(&m2v_aud_row);
+
+    let m2v_mid_sep = gtk::Separator::new(Orientation::Horizontal);
+    m2v_mid_sep.set_margin_top(4);
+    m2v_mid_sep.set_margin_bottom(4);
+    img_box.append(&m2v_mid_sep);
+
+    let m2v_hw_dd = DropDown::new(Some(StringList::new(&if is_ar {
+        vec!["⚡ الترميز: تلقائي كرت الشاشة (GPU Auto)", "🎮 VAAPI (كرت AMD / Intel على لينكس)", "🌋 Vulkan Video (كرت الشاشة)", "🟢 NVENC (كرت NVIDIA)", "🔵 Intel QSV (معالج/كرت إنتل)", "🔴 AMD AMF (ويندوز)", "💻 المعالج (CPU libx264)"]
+    } else {
+        vec!["⚡ Encoder: GPU Auto (Recommended)", "🎮 VAAPI (AMD / Intel Linux GPU)", "🌋 Vulkan Video (GPU)", "🟢 NVENC (NVIDIA GPU)", "🔵 Intel QSV (Intel GPU)", "🔴 AMD AMF (Windows GPU)", "💻 CPU (libx264)"]
+    })), gtk::Expression::NONE);
+    img_box.append(&m2v_hw_dd);
+
+    let m2v_act_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
+    let m2v_out_btn = Button::with_label(if is_ar { "📁 اختر مجلد الإخراج (إلزامي)" } else { "📁 Select Output Folder (Required)" });
+    m2v_out_btn.set_hexpand(true);
+    align_btn_start(&m2v_out_btn);
+    let m2v_out_clr = Button::with_label("🗑️");
+    let m2v_pb = ProgressBar::builder().show_text(true).build();
+    m2v_pb.add_css_class("studio-progress");
+    m2v_pb.set_size_request(135, -1);
+    m2v_pb.set_valign(gtk::Align::Center);
+    let m2v_run_btn = Button::with_label(if is_ar { "🚀 دمج الصور إلى فيديو" } else { "🚀 Merge to Video" });
+    m2v_run_btn.add_css_class("suggested-action");
+    let m2v_cancel_btn = Button::with_label(if is_ar { "🛑 إيقاف" } else { "🛑 Cancel" });
+    m2v_cancel_btn.set_sensitive(false);
+    m2v_act_row.append(&m2v_out_btn);
+    m2v_act_row.append(&m2v_out_clr);
+    m2v_act_row.append(&m2v_pb);
+    m2v_act_row.append(&m2v_run_btn);
+    m2v_act_row.append(&m2v_cancel_btn);
+    img_box.append(&m2v_act_row);
+    fn natural_key(s: &str) -> Vec<(u8, u64, String)> {
+        let mut out = Vec::new();
+        let (mut num, mut txt) = (String::new(), String::new());
+        for ch in s.chars() {
+            if ch.is_ascii_digit() {
+                if !txt.is_empty() { out.push((0, 0, txt.to_lowercase())); txt.clear(); }
+                num.push(ch);
+            } else {
+                if !num.is_empty() { out.push((1, num.parse::<u64>().unwrap_or(0), String::new())); num.clear(); }
+                txt.push(ch);
+            }
+        }
+        if !txt.is_empty() { out.push((0, 0, txt.to_lowercase())); }
+        if !num.is_empty() { out.push((1, num.parse::<u64>().unwrap_or(0), String::new())); }
+        out
+    }
+
+    { let c_en = m2v_custom_fps_en.clone(); m2v_fps_dd.connect_selected_notify(move |dd| c_en.set_visible(dd.selected() == 6)); }
+
+    {
+        let (wf, mf, il) = (window.downgrade(), m2v_files.clone(), m2v_info_lbl.clone());
+        m2v_folder_btn.connect_clicked(move |_| {
+            if let Some(w) = wf.upgrade() {
+                let (mf2, il2) = (mf.clone(), il.clone());
+                FileDialog::builder().build().select_folder(Some(&w), gio::Cancellable::NONE, move |res| {
+                    if let Ok(folder) = res { if let Some(dir_path) = folder.path() {
+                        let mut imgs: Vec<PathBuf> = std::fs::read_dir(&dir_path).ok().into_iter().flatten()
+                            .filter_map(|e| e.ok().map(|x| x.path()))
+                            .filter(|p| p.extension().and_then(|e| e.to_str()).map(|ext| matches!(ext.to_lowercase().as_str(), "png"|"jpg"|"jpeg"|"webp"|"bmp"|"avif"|"tif"|"tiff")).unwrap_or(false))
+                            .collect();
+                        imgs.sort_by_key(|p| natural_key(&p.file_name().unwrap_or_default().to_string_lossy()));
+                        let cnt = imgs.len();
+                        *mf2.borrow_mut() = imgs;
+                        il2.set_text(&if is_arabic_system() { format!("✅ تم العثور على {} صورة: {}", cnt, dir_path.display()) } else { format!("✅ Found {} images: {}", cnt, dir_path.display()) });
+                    }}
+                });
+            }
+        });
+    }
+
+    {
+        let (wf, mf, il) = (window.downgrade(), m2v_files.clone(), m2v_info_lbl.clone());
+        m2v_files_btn.connect_clicked(move |_| {
+            if let Some(w) = wf.upgrade() {
+                let (mf2, il2) = (mf.clone(), il.clone());
+                FileDialog::builder().build().open_multiple(Some(&w), gio::Cancellable::NONE, move |res| {
+                    if let Ok(list) = res {
+                        let mut imgs = Vec::new();
+                        for i in 0..list.n_items() { if let Some(f) = list.item(i).and_then(|o| o.downcast::<gio::File>().ok()) { if let Some(p) = f.path() { imgs.push(p); } } }
+                        let cnt = imgs.len();
+                        *mf2.borrow_mut() = imgs;
+                        il2.set_text(&if is_arabic_system() { format!("✅ تم اختيار {} صورة محددة", cnt) } else { format!("✅ Selected {} images", cnt) });
+                    }
+                });
+            }
+        });
+    }
+
+    { let (mf, il) = (m2v_files.clone(), m2v_info_lbl.clone()); m2v_clr_btn.connect_clicked(move |_| { mf.borrow_mut().clear(); il.set_text(if is_arabic_system() { "تم المسح" } else { "Cleared" }); }); }
+
+    {
+        let (wf, ma, ab) = (window.downgrade(), m2v_audio.clone(), m2v_aud_btn.clone());
+        m2v_aud_btn.connect_clicked(move |_| {
+            if let Some(w) = wf.upgrade() {
+                let (ma2, ab2) = (ma.clone(), ab.clone());
+                FileDialog::builder().build().open(Some(&w), gio::Cancellable::NONE, move |res| {
+                    if let Ok(f) = res { if let Some(p) = f.path() { let name = p.file_name().unwrap_or_default().to_string_lossy().to_string(); *ma2.borrow_mut() = Some(p); ab2.set_label(&format!("🎵 {}", name)); } }
+                });
+            }
+        });
+        let (ma3, ab3) = (m2v_audio.clone(), m2v_aud_btn.clone());
+        m2v_aud_clr.connect_clicked(move |_| { *ma3.borrow_mut() = None; ab3.set_label(if is_arabic_system() { "🎵 صوت اختياري: بدون" } else { "🎵 Optional Audio: None" }); });
+    }
+
+    {
+        let (wf, mo, ob) = (window.downgrade(), m2v_out_dir.clone(), m2v_out_btn.clone());
+        m2v_out_btn.connect_clicked(move |_| {
+            if let Some(w) = wf.upgrade() {
+                let (mo2, ob2) = (mo.clone(), ob.clone());
+                FileDialog::builder().build().select_folder(Some(&w), gio::Cancellable::NONE, move |res| {
+                    if let Ok(f) = res { if let Some(p) = f.path() { let disp = p.to_string_lossy().to_string(); *mo2.borrow_mut() = Some(p); ob2.set_label(&format!("📁 {}", disp)); } }
+                });
+            }
+        });
+        let (mo3, ob3) = (m2v_out_dir.clone(), m2v_out_btn.clone());
+        m2v_out_clr.connect_clicked(move |_| { *mo3.borrow_mut() = None; ob3.set_label(if is_arabic_system() { "📁 اختر مجلد الإخراج (إلزامي)" } else { "📁 Select Output Folder (Required)" }); });
+    }
+
+    {
+        let (ch_c, il_c, rb_c, cb_c, pb_c) = (m2v_child.clone(), m2v_info_lbl.clone(), m2v_run_btn.clone(), m2v_cancel_btn.clone(), m2v_pb.clone());
+        m2v_cancel_btn.connect_clicked(move |_| {
+            if let Ok(mut g) = ch_c.lock() { if let Some(mut c) = g.take() { let _ = c.kill(); } }
+            cb_c.set_sensitive(false); cb_c.remove_css_class("destructive-action");
+            rb_c.set_sensitive(true); pb_c.set_fraction(0.0);
+            il_c.set_text(if is_arabic_system() { "🛑 تم إيقاف عملية الدمج." } else { "🛑 Merge cancelled." });
+        });
+    }
+    {
+        let (mf, mo, ma, fps_d, cfps_e, res_d, hw_d, il, vencs, ch_arc, cbtn, pb_w, ob_w, st_w) = (
+            m2v_files.clone(), m2v_out_dir.clone(), m2v_audio.clone(), m2v_fps_dd.clone(), m2v_custom_fps_en.clone(),
+            m2v_res_dd.clone(), m2v_hw_dd.clone(), m2v_info_lbl.clone(), caps.video_encoders.clone(),
+            m2v_child.clone(), m2v_cancel_btn.clone(), m2v_pb.clone(), m2v_out_btn.clone(), status_label.clone()
+        );
+        m2v_run_btn.connect_clicked(move |btn| {
+            let imgs = mf.borrow().clone();
+            if imgs.is_empty() {
+                let msg = if is_arabic_system() { "⚠️ اختر مجلد فريمات أو صوراً أولاً!" } else { "⚠️ Please select frames or images first!" };
+                il.set_text(msg); st_w.set_text(msg); return;
+            }
+            let Some(out_dir) = mo.borrow().clone() else {
+                let msg = if is_arabic_system() { "⚠️ يجب اختيار مجلد الإخراج أولاً!" } else { "⚠️ Please select an output folder first!" };
+                il.set_text(msg); st_w.set_text(msg);
+                ob_w.add_css_class("destructive-action");
+                let ob_tmp = ob_w.clone();
+                glib::timeout_add_local_once(Duration::from_secs(2), move || ob_tmp.remove_css_class("destructive-action"));
+                return;
+            };
+            let (fps_str, dur_sec) = match fps_d.selected() {
+                1 => ("60".to_string(), 1.0 / 60.0), 2 => ("24".to_string(), 1.0 / 24.0), 3 => ("15".to_string(), 1.0 / 15.0),
+                4 => ("1".to_string(), 1.0), 5 => ("1/3".to_string(), 3.0),
+                6 => { let v: f64 = cfps_e.text().trim().parse().unwrap_or(30.0); let sf = if v > 0.0 { v } else { 30.0 }; (format!("{}", sf), 1.0 / sf) }
+                _ => ("30".to_string(), 1.0 / 30.0),
+            };
+            let vf_str = match res_d.selected() {
+                0 => "scale=1920:1080:flags=lanczos,setsar=1,format=yuv420p",
+                1 => "scale=1920:1080:force_original_aspect_ratio=decrease:flags=lanczos,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p",
+                2 => "scale=3840:2160:flags=lanczos,setsar=1,format=yuv420p",
+                3 => "scale=1280:720:flags=lanczos,setsar=1,format=yuv420p",
+                _ => "scale=trunc(iw/2)*2:trunc(ih/2)*2:flags=lanczos,format=yuv420p",
+            };
+            let total_frames = imgs.len().max(1) as f64;
+            let mut out_path = out_dir.join("merged_frames_video.mp4");
+            let mut idx = 1u32;
+            while out_path.exists() { out_path = out_dir.join(format!("merged_frames_video({}).mp4", idx)); idx += 1; }
+            let list_path = std::env::temp_dir().join(format!("ffmpeg_studio_m2v_{}.txt", std::process::id()));
+            let mut txt = String::from("ffconcat version 1.0\n");
+            for p in &imgs {
+                let esc = p.to_string_lossy().replace('\\', "/").replace('\'', "'\\''");
+                txt.push_str(&format!("file '{}'\nduration {:.6}\n", esc, dur_sec));
+            }
+            if let Some(last) = imgs.last() {
+                let esc = last.to_string_lossy().replace('\\', "/").replace('\'', "'\\''");
+                txt.push_str(&format!("file '{}'\n", esc));
+            }
+            if let Err(e) = std::fs::write(&list_path, txt) { il.set_text(&format!("❌ Error: {}", e)); return; }
+            let vcodec = match hw_d.selected() {
+                1 => "h264_vaapi", 2 => "h264_vulkan", 3 => "h264_nvenc", 4 => "h264_qsv", 5 => "h264_amf", 6 => "libx264",
+                _ => ["h264_nvenc", "h264_qsv", "h264_vaapi", "h264_vulkan", "h264_amf"].iter().find(|c| vencs.iter().any(|v| v.starts_with(*c))).copied().unwrap_or("libx264"),
+            };
+            let aud_opt = ma.borrow().clone();
+            let (out_str, list_str) = (out_path.to_string_lossy().to_string(), list_path.to_string_lossy().to_string());
+            let (b_clone, cb_clone, il_clone, ch_bg, pb_clone) = (btn.clone(), cbtn.clone(), il.clone(), ch_arc.clone(), pb_w.clone());
+            b_clone.set_sensitive(false); cb_clone.set_sensitive(true); cb_clone.add_css_class("destructive-action");
+            pb_clone.set_fraction(0.02);
+            il_clone.set_text(&if is_arabic_system() { format!("⏳ جاري الدمج ({})...", vcodec) } else { format!("⏳ Merging ({})...", vcodec) });
+
+            enum M2vMsg { Prog(f64), Done(Result<String, String>) }
+            let (tx, rx) = mpsc::channel::<M2vMsg>();
+            std::thread::spawn(move || {
+                let mut cmd = new_std_cmd("ffmpeg");
+                cmd.args(["-y", "-threads", "4", "-progress", "pipe:1", "-nostats"]);
+                if vcodec == "h264_vaapi" { cmd.args(["-vaapi_device", "/dev/dri/renderD128"]); }
+                else if vcodec == "h264_vulkan" { cmd.args(["-init_hw_device", "vulkan=vk:0", "-filter_hw_device", "vk"]); }
+                cmd.args(["-f", "concat", "-safe", "0", "-i", &list_str]);
+                if let Some(ref ap) = aud_opt { cmd.args(["-i", &ap.to_string_lossy()]); }
+                let full_vf = if vcodec == "h264_vaapi" || vcodec == "h264_vulkan" { format!("{},format=nv12,hwupload", vf_str) } else { vf_str.to_string() };
+                cmd.args(["-vf", &full_vf, "-r", &fps_str, "-c:v", vcodec]);
+                match vcodec {
+                    "h264_vaapi" | "h264_vulkan" => { cmd.args(["-qp", "20"]); }
+                    "h264_nvenc" => { cmd.args(["-preset", "p4", "-cq", "20"]); }
+                    "h264_qsv" => { cmd.args(["-global_quality", "20"]); }
+                    "h264_amf" => { cmd.args(["-quality", "balanced", "-qp_i", "20", "-qp_p", "20"]); }
+                    _ => { cmd.args(["-crf", "20", "-preset", "medium"]); }
+                }
+                if aud_opt.is_some() { cmd.args(["-c:a", "aac", "-b:a", "192k", "-shortest"]); }
+                cmd.arg(&out_str).stdout(Stdio::piped()).stderr(Stdio::piped());
+                match cmd.spawn() {
+                    Ok(mut child) => {
+                        if let Some(so) = child.stdout.take() {
+                            let tx_p = tx.clone();
+                            std::thread::spawn(move || {
+                                for line in BufReader::new(so).lines().map_while(Result::ok) {
+                                    if let Some(f_str) = line.strip_prefix("frame=") {
+                                        if let Ok(fn_num) = f_str.trim().parse::<f64>() {
+                                            let _ = tx_p.send(M2vMsg::Prog((fn_num / total_frames).clamp(0.0, 0.99)));
+                                        }
+                                    }
+                                }
+                            });
+                        }
+                        if let Ok(mut g) = ch_bg.lock() { *g = Some(child); }
+                        let out_res = loop {
+                            std::thread::sleep(Duration::from_millis(120));
+                            let mut g = match ch_bg.lock() { Ok(g) => g, Err(_) => break Err("Lock error".into()) };
+                            if let Some(ref mut c) = *g {
+                                match c.try_wait() {
+                                    Ok(Some(st)) => {
+                                        let mut err_txt = String::new();
+                                        if let Some(mut se) = c.stderr.take() { let _ = se.read_to_string(&mut err_txt); }
+                                        *g = None;
+                                        if st.success() { break Ok(out_str); }
+                                        else { break Err(err_txt.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("Stopped").to_string()); }
+                                    }
+                                    Ok(None) => {}
+                                    Err(e) => { *g = None; break Err(e.to_string()); }
+                                }
+                            } else { break Err(if is_arabic_system() { "تم الإيقاف" } else { "Cancelled" }.into()); }
+                        };
+                        let _ = std::fs::remove_file(&list_str);
+                        let _ = tx.send(M2vMsg::Done(out_res));
+                    }
+                    Err(e) => { let _ = std::fs::remove_file(&list_str); let _ = tx.send(M2vMsg::Done(Err(e.to_string()))); }
+                }
+            });
+
+            glib::timeout_add_local(Duration::from_millis(100), move || {
+                while let Ok(msg) = rx.try_recv() {
+                    match msg {
+                        M2vMsg::Prog(r) => { pb_clone.set_fraction(r); }
+                        M2vMsg::Done(r) => {
+                            b_clone.set_sensitive(true); cb_clone.set_sensitive(false); cb_clone.remove_css_class("destructive-action");
+                            match r {
+                                Ok(saved) => {
+                                    pb_clone.set_fraction(1.0);
+                                    il_clone.set_text(&if is_arabic_system() { format!("✅ تم إنشاء الفيديو بنجاح: {}", saved) } else { format!("✅ Video created successfully: {}", saved) });
+                                }
+                                Err(err) => { pb_clone.set_fraction(0.0); il_clone.set_text(&format!("ℹ️ {}", err)); }
+                            }
+                            return glib::ControlFlow::Break;
+                        }
+                    }
+                }
+                glib::ControlFlow::Continue
+            });
+        });
+    }
 
     view_stack.add_titled_with_icon(&wrap_in_scroll(&img_box), Some("images"), if is_ar { "الصور" } else { "Images" }, "image-x-generic-symbolic");
 
@@ -1903,8 +2244,6 @@ fn build_ui(app: &adw::Application) {
         );
         gtk::style_context_add_provider_for_display(&display, &pb_css, gtk::STYLE_PROVIDER_PRIORITY_USER);
     }
-    let status_label = Label::new(Some((if is_arabic_system() { "جاهز للعمل" } else { "Ready" })));
-    status_label.set_wrap(true);
 
     let buttons_row = Box::builder().orientation(Orientation::Horizontal).spacing(10).halign(gtk::Align::Center).build();
     let build_cmd_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("view-refresh-symbolic").label(if is_arabic_system() { "تحديث الأمر من الحقول" } else { "Refresh Command" }).build()).build();
@@ -1917,7 +2256,7 @@ fn build_ui(app: &adw::Application) {
     buttons_row.append(&build_cmd_btn);
     buttons_row.append(&convert_btn);
     let (ws, es, ms, szs, cls, outs, shds) = (window.downgrade(), sub_en.clone(), sub_mode.clone(), sub_size.clone(), sub_col.clone(), sub_outline_dd.clone(), sub_shadow_dd.clone());
-    sub_sel_btn.connect_clicked(move |_| { if let Some(w) = ws.upgrade() { let (ec, mc, szc, clc, outc, shdc) = (es.clone(), ms.clone(), szs.clone(), cls.clone(), outs.clone(), shds.clone()); FileDialog::builder().build().open(Some(&w), gio::Cancellable::NONE, move |r| { if let Ok(f) = r { if let Some(p) = f.path() { let ps = p.to_string_lossy().to_string(); ec.set_text(&ps); if mc.selected()==0 { mc.set_selected(1); } if ps.to_lowercase().ends_with(".ass") { szc.set_selected(0); clc.set_selected(0); outc.set_selected(0); shdc.set_selected(0); } } } }); } });
+    sub_sel_btn.connect_clicked(move |_| { if let Some(w) = ws.upgrade() { let (ec, mc, szc, clc, outc, shdc) = (es.clone(), ms.clone(), szs.clone(), cls.clone(), outs.clone(), shds.clone()); FileDialog::builder().build().open(Some(&w), gio::Cancellable::NONE, move |r| { if let Ok(f) = r { if let Some(p) = f.path() { let ps = p.to_string_lossy().to_string(); ec.set_text(&ps); if mc.selected()==0 { mc.set_selected(2); } if ps.to_lowercase().ends_with(".ass") { szc.set_selected(0); clc.set_selected(0); outc.set_selected(0); shdc.set_selected(0); } } } }); } });
     let (ec2, mc2) = (sub_en.clone(), sub_mode.clone()); sub_clr_btn.connect_clicked(move |_| { ec2.set_text(""); mc2.set_selected(0); });
     let open_dir_btn = Button::with_label(if is_ar { "📂 فتح المجلد" } else { "📂 Open Folder" });
     let (so, oo) = (selected_file.clone(), output_name_entry.clone());
@@ -2457,11 +2796,16 @@ fn build_ui(app: &adw::Application) {
                 let vf_s = match scale_flt { Some(sc) => format!("fps=1/{},{}", sec, sc), None => format!("fps=1/{}", sec) };
                 fargs.extend(["-i".into(), inp.clone(), "-vf".into(), vf_s]);
                 out_dir.join(format!("frame_%04d.{}", ext)).to_string_lossy().to_string()
-            } else {
+            } else if mode == 2 {
                 let thr: f64 = raw_val.parse::<f64>().unwrap_or(0.35).clamp(0.05, 0.95);
                 let vf_s = match scale_flt { Some(sc) => format!("select='gt(scene,{})',{}", thr, sc), None => format!("select='gt(scene,{})'", thr) };
                 fargs.extend(["-i".into(), inp.clone(), "-vf".into(), vf_s, "-fps_mode".into(), "vfr".into()]);
                 out_dir.join(format!("scene_%04d.{}", ext)).to_string_lossy().to_string()
+            } else {
+                fargs.extend(["-i".into(), inp.clone()]);
+                if let Some(sc) = scale_flt { fargs.extend(["-vf".into(), sc.into()]); }
+                fargs.extend(["-fps_mode".into(), "passthrough".into()]);
+                out_dir.join(format!("frame_%06d.{}", ext)).to_string_lossy().to_string()
             };
             if ext == "jpg" { fargs.extend(["-q:v".into(), "2".into()]); }
             else if ext == "png" { fargs.extend(["-compression_level".into(), "3".into()]); }

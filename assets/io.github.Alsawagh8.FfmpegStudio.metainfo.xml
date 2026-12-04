@@ -25,6 +25,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.5.3" date="2026-12-04">
+      <description>
+        <p>v0.5.3 introduces Merge Images / Frames into Video inside the Images tab (with GPU Auto acceleration, Custom FPS, 16:9 Fill / Keep Aspect / Original resolution, optional audio track, mandatory output folder picker, live progress bar, and instant Cancel), Extract All Video Frames (1:1 passthrough), a cleaner compact Images tab layout, and defaulting subtitle file selection to Soft-mux.</p>
+      </description>
+    </release>
     <release version="0.5.2" date="2026-12-03">
       <description>
         <p>v0.5.2 hotfix &amp; layout polish: Fixed action button jitter during encoding progress updates, restored native LTR/RTL button alignment, made status and error messages fully visible and selectable without bottom clipping, and added adaptive centered stacking on Hyprland/tiling splits (&lt;= 780px).</p>

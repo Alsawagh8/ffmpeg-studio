@@ -1,0 +1,47 @@
+name: Build and Release Flatpak
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-flatpak:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-49
+      options: --privileged
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust SDK Extension
+        run: flatpak install -y --noninteractive flathub org.freedesktop.Sdk.Extension.rust-stable//25.08
+
+      - name: Fetch FFmpeg 8.x GPL & Intel oneVPL 26.4.3 source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download latest -R BtbN/FFmpeg-Builds -p "ffmpeg-master-latest-linux64-gpl.tar.xz"
+          mkdir -p prebuilt-ffmpeg
+          tar -xJf ffmpeg-master-latest-linux64-gpl.tar.xz -C prebuilt-ffmpeg --strip-components=2 --wildcards "*/bin/ffmpeg" "*/bin/ffprobe"
+          chmod +x prebuilt-ffmpeg/ffmpeg prebuilt-ffmpeg/ffprobe
+          git clone --depth 1 --branch intel-onevpl-26.4.3 https://github.com/intel/vpl-gpu-rt.git vpl-src
+
+      - name: Build Flatpak bundle
+        uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: io.github.Alsawagh8.FfmpegStudio.flatpak
+          manifest-path: io.github.Alsawagh8.FfmpegStudio.yml
+          cache-key: flatpak-builder-${{ github.sha }}
+
+      - name: Upload Flatpak to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v0.5.5' }}
+          body_path: RELEASE_NOTES.md
+          files: io.github.Alsawagh8.FfmpegStudio.flatpak

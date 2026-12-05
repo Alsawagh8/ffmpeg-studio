@@ -817,6 +817,16 @@ fn main() -> glib::ExitCode {
     app.run()
 }
 
+fn make_section_heading(icon_name: &str, text: &str) -> Box {
+    let hbox = Box::builder().orientation(Orientation::Horizontal).spacing(8).halign(gtk::Align::Start).build();
+    let img = gtk::Image::builder().icon_name(icon_name).pixel_size(20).build();
+    let lbl = Label::builder().label(text).xalign(0.0).build();
+    lbl.add_css_class("heading");
+    hbox.append(&img);
+    hbox.append(&lbl);
+    hbox
+}
+
 fn make_icon_btn(icon_name: &str, text: &str) -> Button {
     let b = Button::new();
     let hbox = Box::builder().orientation(Orientation::Horizontal).spacing(6).halign(gtk::Align::Center).build();
@@ -1545,8 +1555,7 @@ fn build_ui(app: &adw::Application) {
     let decomp_sep = gtk::Separator::new(Orientation::Horizontal);
     decomp_sep.set_margin_top(8);
     video_box.append(&decomp_sep);
-    let decomp_lbl = Label::builder().label(if is_ar { "🗜️ فك الضغط وإعادة ضغط الفيديو (Decompress & Smart Re-Compress)" } else { "🗜️ Video Decompress & Smart Re-Compress" }).xalign(0.0).build();
-    decomp_lbl.add_css_class("heading");
+    let decomp_lbl = make_section_heading("emblem-synchronizing-symbolic", if is_ar { "فك الضغط وإعادة ضغط الفيديو (Decompress & Smart Re-Compress)" } else { "Video Decompress & Smart Re-Compress" });
     video_box.append(&decomp_lbl);
 
     let decomp_dd = DropDown::from_strings(if is_ar {
@@ -1582,8 +1591,7 @@ fn build_ui(app: &adw::Application) {
     let vframes_sep = gtk::Separator::new(Orientation::Horizontal);
     vframes_sep.set_margin_top(8);
     video_box.append(&vframes_sep);
-    let vframes_lbl = Label::builder().label(if is_ar { "📸 استخراج صور من الفيديو (Extract Video Frames)" } else { "📸 Extract Video Frames" }).xalign(0.0).build();
-    vframes_lbl.add_css_class("heading");
+    let vframes_lbl = make_section_heading("camera-photo-symbolic", if is_ar { "استخراج صور من الفيديو (Extract Video Frames)" } else { "Extract Video Frames" });
     video_box.append(&vframes_lbl);
 
     let vf_mode_dd = DropDown::from_strings(if is_ar {
@@ -1978,10 +1986,7 @@ fn build_ui(app: &adw::Application) {
     m2v_sep.set_margin_top(10);
     img_box.append(&m2v_sep);
 
-    let m2v_lbl = Label::builder()
-        .label(if is_ar { "🎞️ دمج الصور والفريمات إلى فيديو (Merge Images / Frames into Video)" } else { "🎞️ Merge Images / Frames into Video" })
-        .xalign(0.0).build();
-    m2v_lbl.add_css_class("heading");
+    let m2v_lbl = make_section_heading("video-x-generic-symbolic", if is_ar { "دمج الصور والفريمات إلى فيديو (Merge Images / Frames into Video)" } else { "Merge Images / Frames into Video" });
     img_box.append(&m2v_lbl);
 
     let m2v_files: Rc<RefCell<Vec<PathBuf>>> = Rc::new(RefCell::new(Vec::new()));

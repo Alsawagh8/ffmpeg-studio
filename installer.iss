@@ -39,3 +39,34 @@ Name: "{autodesktop}\FFmpeg Studio"; Filename: "{app}\ffmpeg-gui.exe"; IconFilen
 
 [Run]
 Filename: "{app}\ffmpeg-gui.exe"; Description: "Launch FFmpeg Studio"; Flags: nowait postinstall skipifsilent
+
+[Code]
+procedure CleanOldUninstallEntries;
+var
+  Names: TArrayOfString;
+  I: Integer;
+  SubKey, DispName, DispVer: String;
+begin
+  if RegGetSubkeyNames(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall', Names) then
+  begin
+    for I := 0 to GetArrayLength(Names) - 1 do
+    begin
+      SubKey := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + Names[I];
+      if RegQueryStringValue(HKCU, SubKey, 'DisplayName', DispName) then
+      begin
+        if (Pos('FFmpeg Studio', DispName) = 1) then
+        begin
+          RegQueryStringValue(HKCU, SubKey, 'DisplayVersion', DispVer);
+          if DispVer <> '{#MyAppVersion}' then
+            RegDeleteKeyIncludingSubkeys(HKCU, SubKey);
+        end;
+      end;
+    end;
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+    CleanOldUninstallEntries;
+end;

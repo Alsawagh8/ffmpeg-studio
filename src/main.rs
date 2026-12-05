@@ -827,6 +827,45 @@ fn make_section_heading(icon_name: &str, text: &str) -> Box {
     hbox
 }
 
+fn make_scissors_btn(text: &str) -> Button {
+    let w = 16usize;
+    let mut buf = vec![0u8; w * w * 4];
+    let mut plot = |x: i32, y: i32| {
+        if x >= 0 && x < 16 && y >= 0 && y < 16 {
+            let i = (y as usize * w + x as usize) * 4;
+            buf[i] = 53; buf[i + 1] = 132; buf[i + 2] = 228; buf[i + 3] = 255;
+        }
+    };
+    for &(cx, cy) in &[(4, 4), (4, 11)] {
+        for &(dx, dy) in &[(-2,-1),(-2,0),(-2,1),(2,-1),(2,0),(2,1),(-1,-2),(0,-2),(1,-2),(-1,2),(0,2),(1,2)] {
+            plot(cx + dx, cy + dy);
+        }
+    }
+    let mut line = |mut x0: i32, mut y0: i32, x1: i32, y1: i32| {
+        let dx = (x1 - x0).abs(); let sx = if x0 < x1 { 1 } else { -1 };
+        let dy = -(y1 - y0).abs(); let sy = if y0 < y1 { 1 } else { -1 };
+        let mut err = dx + dy;
+        loop {
+            plot(x0, y0); plot(x0, y0 + 1);
+            if x0 == x1 && y0 == y1 { break; }
+            let e2 = 2 * err;
+            if e2 >= dy { err += dy; x0 += sx; }
+            if e2 <= dx { err += dx; y0 += sy; }
+        }
+    };
+    line(6, 5, 14, 12);
+    line(6, 10, 14, 3);
+    let tex = gtk::gdk::MemoryTexture::new(16, 16, gtk::gdk::MemoryFormat::R8g8b8a8, &glib::Bytes::from(&buf), 16 * 4);
+    let b = Button::new();
+    let hbox = Box::builder().orientation(Orientation::Horizontal).spacing(6).halign(gtk::Align::Center).build();
+    let img = gtk::Image::from_paintable(Some(&tex));
+    img.set_pixel_size(16);
+    hbox.append(&img);
+    hbox.append(&Label::new(Some(text)));
+    b.set_child(Some(&hbox));
+    b
+}
+
 fn make_icon_btn(icon_name: &str, text: &str) -> Button {
     let b = Button::new();
     let hbox = Box::builder().orientation(Orientation::Horizontal).spacing(6).halign(gtk::Align::Center).build();
@@ -1441,7 +1480,7 @@ fn build_ui(app: &adw::Application) {
     video_dropdown.set_factory(Some(&vd_fac));
     video_dropdown.set_hexpand(true);
     let video_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label(if is_arabic_system() { "خيارات الترميز" } else { "Codec Options" }).build()).build();
-    let trim_btn = Button::with_label(if is_ar { "✂️ قص الفيديو" } else { "✂️ Trim Video" });
+    let trim_btn = make_scissors_btn(if is_ar { "قص الفيديو" } else { "Trim Video" });
     trim_btn.set_tooltip_text(Some(if is_ar { "فتح استوديو قص الفيديو بالثواني وأجزاء الثانية" } else { "Open precision Video Trim Studio" }));
     video_row.append(&video_dropdown);
     video_row.append(&trim_btn);
@@ -3396,9 +3435,9 @@ fn build_ui(app: &adw::Application) {
                         if k == "duration" {
                             if let Ok(d) = v.parse::<f64>() {
                                 if is_ar {
-                                    out_lines.push(format!("⏱️ <b>المدة:</b> \u{2066}{:02}:{:02}\u{2069}", (d as u64)/60, (d as u64)%60));
+                                    out_lines.push(format!("⌛ <b>المدة:</b> \u{2066}{:02}:{:02}\u{2069}", (d as u64)/60, (d as u64)%60));
                                 } else {
-                                    out_lines.push(format!("⏱️ <b>Duration:</b> {:02}:{:02}", (d as u64)/60, (d as u64)%60));
+                                    out_lines.push(format!("⌛ <b>Duration:</b> {:02}:{:02}", (d as u64)/60, (d as u64)%60));
                                 }
                             }
                         }

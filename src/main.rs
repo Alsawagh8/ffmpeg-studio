@@ -817,6 +817,21 @@ fn main() -> glib::ExitCode {
     app.run()
 }
 
+fn make_icon_btn(icon_name: &str, text: &str) -> Button {
+    let b = Button::new();
+    let hbox = Box::builder().orientation(Orientation::Horizontal).spacing(6).halign(gtk::Align::Center).build();
+    hbox.append(&gtk::Image::from_icon_name(icon_name));
+    hbox.append(&Label::new(Some(text)));
+    b.set_child(Some(&hbox));
+    b
+}
+fn set_icon_btn_text(b: &Button, icon_name: &str, text: &str) {
+    let hbox = Box::builder().orientation(Orientation::Horizontal).spacing(6).halign(gtk::Align::Start).build();
+    hbox.append(&gtk::Image::from_icon_name(icon_name));
+    hbox.append(&Label::new(Some(text)));
+    b.set_child(Some(&hbox));
+}
+
 fn make_modern_factory() -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
     factory.connect_setup(|_, list_item| {
@@ -1656,7 +1671,7 @@ fn build_ui(app: &adw::Application) {
 
     let sub_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
     let sub_sel_btn = Button::with_label(if is_ar { "📂 اختر ملف ترجمة (.ass/.srt)" } else { "📂 Select Subtitle (.ass/.srt)" }); sub_sel_btn.set_hexpand(true);
-    let sub_clr_btn = Button::with_label(if is_ar { "🗑️ مسح" } else { "🗑️ Clear" });
+    let sub_clr_btn = make_icon_btn("user-trash-symbolic", if is_ar { "مسح" } else { "Clear" });
     sub_row.append(&sub_sel_btn); sub_row.append(&sub_clr_btn);
     let sub_en = Entry::builder().placeholder_text(if is_ar { "مسار الترجمة الخارجية..." } else { "External subtitle path..." }).build();
     let sub_mode = DropDown::new(Some(StringList::new(&if is_ar { vec!["بدون ترجمة خارجية","حرق الترجمة (Hardsub)","مسار منفصل (Softsub)"] } else { vec!["No external subtitle","Burn-in (Hardsub)","Soft Subtitle (Softsub)"] })), gtk::Expression::NONE);
@@ -1986,7 +2001,7 @@ fn build_ui(app: &adw::Application) {
     let m2v_src_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
     let m2v_folder_btn = Button::with_label(if is_ar { "📂 اختر مجلد الفريمات" } else { "📂 Select Frames Folder" });
     m2v_folder_btn.set_hexpand(true);
-    let m2v_files_btn = Button::with_label(if is_ar { "🖼️ اختر صوراً محددة" } else { "🖼️ Select Multiple Images" });
+    let m2v_files_btn = make_icon_btn("image-x-generic-symbolic", if is_ar { "اختر صوراً محددة" } else { "Select Multiple Images" });
     m2v_files_btn.set_hexpand(true);
     let m2v_clr_btn = Button::from_icon_name("user-trash-symbolic");
     m2v_src_row.append(&m2v_folder_btn);
@@ -2019,7 +2034,7 @@ fn build_ui(app: &adw::Application) {
     img_box.append(&m2v_custom_fps_en);
 
     let m2v_aud_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
-    let m2v_aud_btn = Button::with_label(if is_ar { "🎵 صوت اختياري: بدون" } else { "🎵 Optional Audio: None" });
+    let m2v_aud_btn = make_icon_btn("audio-x-generic-symbolic", if is_ar { "صوت اختياري: بدون" } else { "Optional Audio: None" });
     m2v_aud_btn.set_hexpand(true);
     align_btn_start(&m2v_aud_btn);
     let m2v_aud_clr = Button::from_icon_name("user-trash-symbolic");

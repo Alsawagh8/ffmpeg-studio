@@ -118,6 +118,36 @@ fn test_vulkan_10bit_works(name: &str) -> bool {
     ]).output().map(|o| o.status.success()).unwrap_or(false)
 }
 
+fn setup_compact_preset_dropdown(dd: &DropDown) {
+    dd.set_enable_search(true);
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(|_, obj| {
+        if let Some(item) = obj.downcast_ref::<gtk::ListItem>() {
+            let lbl = Label::builder()
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .max_width_chars(46)
+                .build();
+            item.set_child(Some(&lbl));
+        }
+    });
+    factory.connect_bind(|_, obj| {
+        if let Some(item) = obj.downcast_ref::<gtk::ListItem>() {
+            if let (Some(st), Some(lbl)) = (
+                item.item().and_then(|o| o.downcast::<gtk::StringObject>().ok()),
+                item.child().and_then(|c| c.downcast::<Label>().ok()),
+            ) {
+                let full = st.string();
+                let short_title = full.split(" -> ").next().unwrap_or(full.as_str());
+                lbl.set_text(short_title);
+                lbl.set_tooltip_text(Some(full.as_str()));
+            }
+        }
+    });
+    dd.set_factory(Some(&factory));
+    dd.set_list_factory(Some(&factory));
+}
+
 fn format_hw_encoder_label(name: &str) -> String {
     let tag = if name.ends_with("_vulkan") {
         " (Vulkan GPU)"
@@ -799,10 +829,14 @@ fn make_modern_factory() -> gtk::SignalListItemFactory {
 
         let title_lbl = Label::new(None);
         title_lbl.set_halign(gtk::Align::Start);
+        title_lbl.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        title_lbl.set_max_width_chars(44);
         title_lbl.add_css_class("modern-dd-title");
 
         let sub_lbl = Label::new(None);
         sub_lbl.set_halign(gtk::Align::Start);
+        sub_lbl.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        sub_lbl.set_max_width_chars(44);
         sub_lbl.add_css_class("modern-dd-sub");
         
         vbox.append(&title_lbl);
@@ -1085,10 +1119,9 @@ fn build_ui(app: &adw::Application) {
             letter-spacing: 0.2px;
         }
         .modern-dd-sub {
-            font-family: monospace;
             font-size: 12.5px;
-            font-weight: 500;
-            opacity: 0.96;
+            font-weight: 600;
+            opacity: 1.0;
         }
         popover.menu listview > row, popover listview > row {
             border-radius: 8px;
@@ -1137,7 +1170,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.5.4")
+        .title("FFmpeg Studio v0.5.5")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -1185,7 +1218,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.5.4")
+                .version("0.5.5")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .website("https://github.com/Alsawagh8/ffmpeg-studio")
@@ -1955,7 +1988,7 @@ fn build_ui(app: &adw::Application) {
     m2v_folder_btn.set_hexpand(true);
     let m2v_files_btn = Button::with_label(if is_ar { "🖼️ اختر صوراً محددة" } else { "🖼️ Select Multiple Images" });
     m2v_files_btn.set_hexpand(true);
-    let m2v_clr_btn = Button::with_label("🗑️");
+    let m2v_clr_btn = Button::from_icon_name("user-trash-symbolic");
     m2v_src_row.append(&m2v_folder_btn);
     m2v_src_row.append(&m2v_files_btn);
     m2v_src_row.append(&m2v_clr_btn);
@@ -1989,7 +2022,7 @@ fn build_ui(app: &adw::Application) {
     let m2v_aud_btn = Button::with_label(if is_ar { "🎵 صوت اختياري: بدون" } else { "🎵 Optional Audio: None" });
     m2v_aud_btn.set_hexpand(true);
     align_btn_start(&m2v_aud_btn);
-    let m2v_aud_clr = Button::with_label("🗑️");
+    let m2v_aud_clr = Button::from_icon_name("user-trash-symbolic");
     m2v_aud_row.append(&m2v_aud_btn);
     m2v_aud_row.append(&m2v_aud_clr);
     img_box.append(&m2v_aud_row);
@@ -2010,7 +2043,7 @@ fn build_ui(app: &adw::Application) {
     let m2v_out_btn = Button::with_label(if is_ar { "📁 اختر مجلد الإخراج (إلزامي)" } else { "📁 Select Output Folder (Required)" });
     m2v_out_btn.set_hexpand(true);
     align_btn_start(&m2v_out_btn);
-    let m2v_out_clr = Button::with_label("🗑️");
+    let m2v_out_clr = Button::from_icon_name("user-trash-symbolic");
     let m2v_pb = ProgressBar::builder().show_text(true).build();
     m2v_pb.add_css_class("studio-progress");
     m2v_pb.set_size_request(135, -1);
@@ -2142,11 +2175,11 @@ fn build_ui(app: &adw::Application) {
                 glib::timeout_add_local_once(Duration::from_secs(2), move || ob_tmp.remove_css_class("destructive-action"));
                 return;
             };
-            let (fps_str, dur_sec) = match fps_d.selected() {
-                1 => ("60".to_string(), 1.0 / 60.0), 2 => ("24".to_string(), 1.0 / 24.0), 3 => ("15".to_string(), 1.0 / 15.0),
-                4 => ("1".to_string(), 1.0), 5 => ("1/3".to_string(), 3.0),
-                6 => { let v: f64 = cfps_e.text().trim().parse().unwrap_or(30.0); let sf = if v > 0.0 { v } else { 30.0 }; (format!("{}", sf), 1.0 / sf) }
-                _ => ("30".to_string(), 1.0 / 30.0),
+            let (fps_str, dur_sec, fps_num) = match fps_d.selected() {
+                1 => ("60".to_string(), 1.0 / 60.0, 60.0), 2 => ("24".to_string(), 1.0 / 24.0, 24.0), 3 => ("15".to_string(), 1.0 / 15.0, 15.0),
+                4 => ("1".to_string(), 1.0, 1.0), 5 => ("1/3".to_string(), 3.0, 1.0 / 3.0),
+                6 => { let v: f64 = cfps_e.text().trim().parse().unwrap_or(30.0); let sf = if v > 0.0 { v } else { 30.0 }; (format!("{}", sf), 1.0 / sf, sf) }
+                _ => ("30".to_string(), 1.0 / 30.0, 30.0),
             };
             let vf_str = match res_d.selected() {
                 0 => "scale=1920:1080:flags=lanczos,setsar=1,format=yuv420p",
@@ -2155,7 +2188,7 @@ fn build_ui(app: &adw::Application) {
                 3 => "scale=1280:720:flags=lanczos,setsar=1,format=yuv420p",
                 _ => "scale=trunc(iw/2)*2:trunc(ih/2)*2:flags=lanczos,format=yuv420p",
             };
-            let total_frames = imgs.len().max(1) as f64;
+            let total_frames = (imgs.len() as f64 * dur_sec * fps_num).max(1.0);
             let mut out_path = out_dir.join("merged_frames_video.mp4");
             let mut idx = 1u32;
             while out_path.exists() { out_path = out_dir.join(format!("merged_frames_video({}).mp4", idx)); idx += 1; }
@@ -2243,12 +2276,12 @@ fn build_ui(app: &adw::Application) {
             glib::timeout_add_local(Duration::from_millis(100), move || {
                 while let Ok(msg) = rx.try_recv() {
                     match msg {
-                        M2vMsg::Prog(r) => { pb_clone.set_fraction(r); }
+                        M2vMsg::Prog(r) => { pb_clone.set_fraction(r); pb_clone.set_text(Some(&format!("{:.0}%", r * 100.0))); }
                         M2vMsg::Done(r) => {
                             b_clone.set_sensitive(true); cb_clone.set_sensitive(false); cb_clone.remove_css_class("destructive-action");
                             match r {
                                 Ok(saved) => {
-                                    pb_clone.set_fraction(1.0);
+                                    pb_clone.set_fraction(1.0); pb_clone.set_text(Some("100%"));
                                     il_clone.set_text(&if is_arabic_system() { format!("✅ تم إنشاء الفيديو بنجاح: {}", saved) } else { format!("✅ Video created successfully: {}", saved) });
                                 }
                                 Err(err) => { pb_clone.set_fraction(0.0); il_clone.set_text(&format!("ℹ️ {}", err)); }
@@ -3722,6 +3755,7 @@ fn build_ui(app: &adw::Application) {
                         match res {
                             Ok(ok) => {
                                 pb.set_fraction(1.0);
+                                pb.set_text(Some("100%"));
                                 sl.set_text(&ok);
                             }
                             Err(err) => sl.set_text(&err),

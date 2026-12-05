@@ -25,6 +25,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.5.5" date="2026-12-05">
+      <description>
+        <p>v0.5.5 keeps the Color Space and filter dropdown menus cleanly inside the screen, fixes trash-can clear icons on Windows, makes encoder descriptions sharper and easier to read, and ensures the progress bar reaches 100% upon completion.</p>
+      </description>
+    </release>
     <release version="0.5.4" date="2026-12-04">
       <description>
         <p>v0.5.4 fixes Vulkan Video encoding (h264_vulkan, hevc_vulkan, av1_vulkan) with video filters and 10-bit mode by merging -vf/-filter:v chains cleanly before hwupload and auto-probing 10-bit p010 support, and adds automatic old-version and stale cache cleanup across Windows, Flatpak, AppImage, and Linux upgrades.</p>

@@ -1,15 +1,19 @@
-## What's New in v0.5.4
+## What's New in v0.5.5
 
-* **Smoother GPU Video Conversion with Filters & 10-bit Mode:** Fixed an issue where hardware-accelerated conversion (`Vulkan Video`) could stop when combined with video filters (such as denoising, resizing, or color adjustments) or 10-bit color mode. The app now automatically picks the best compatible settings for your graphics card so conversions run smoothly without errors.
-* **Clean Automatic Updates Across All Platforms:** Whenever you install or open a new version on Windows or Linux (`Flatpak`, `AppImage`, `Arch`), FFmpeg Studio now automatically removes leftover temporary files and old cache from previous versions for a clean, trouble-free upgrade.
+* **Cleaner Dropdown Menus (Color Space & Filters):** Fixed wide dropdown menus (such as Color Space & Grading presets) so they always fit neatly inside the window on both Windows and Linux without overflowing off-screen.
+* **Sharper Encoder & Option Descriptions:** Improved text clarity and contrast for the subtitle lines beneath video/audio encoders and presets across Windows and Linux.
+* **Proper Clear Icons on Windows:** Replaced missing emoji glyphs on Windows with crisp native trash-can icons for clearing selected files and audio tracks.
+* **Accurate 100% Completion Progress:** Fixed the progress bar so it cleanly displays **100%** as soon as video encoding or merging images into video finishes.
 
 ---
 
 <div dir="rtl" align="right">
 
-## ما الجديد في الإصدار v0.5.4
+## ما الجديد في الإصدار v0.5.5
 
-* **تحويل أسرع وأكثر استقراراً بكرت الشاشة (`Vulkan`) مع الفلاتر والألوان العالية (`10-bit`):** تم حل مشكلة كانت تؤدي إلى توقف التحويل عند استخدام تسريع كرت الشاشة مع فلاتر الفيديو (مثل تنقية الصورة أو تغيير الأبعاد أو تحسين الألوان) أو وضع 10-بت. أصبح البرنامج الآن يضبط الإعدادات المتوافقة مع كرت شاشتك تلقائياً لتعمل بسلاسة دون أخطاء.
-* **تحديث نظيف وتلقائي على جميع الأنظمة:** عند تثبيت أو تشغيل أي إصدار جديد على ويندوز أو لينكس (`Flatpak` / `AppImage`)، يقوم البرنامج تلقائياً بمسح الملفات المؤقتة والكاش القديم من الإصدار السابق ليبدأ الإصدار الجديد بنظافة تامة.
+* **قوائم منسدلة متناسقة داخل حدود الشاشة:** ضبط عرض القوائم المنسدلة الطويلة (مثل قائمة مساحات الألوان والفلاتر) لتظهر كاملة داخل نافذة البرنامج على ويندوز ولينكس دون أن تخرج عن حدود الشاشة.
+* **وضوح أعلى لوصف الترميزات والخيارات:** تحسين وضوح وقراءة السطر التوضيحي أسفل كل ترميز (مثل كروت الشاشة والفلاتر) على ويندوز ولينكس.
+* **أيقونات حذف واضحة على ويندوز:** استبدال رموز الحذف غير المدعومة على ويندوز بأيقونة سلة مهملات واضحة لمسح الملفات والمسارات المختارة.
+* **اكتمال شريط التقدم عند 100%:** إصلاح شريط التقدم ليصل إلى **100%** بدقة فور انتهاء التحويل أو دمج الصور إلى فيديو.
 
 </div>

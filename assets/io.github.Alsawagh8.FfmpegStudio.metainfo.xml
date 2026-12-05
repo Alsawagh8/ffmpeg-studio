@@ -25,6 +25,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.5.6" date="2026-12-05">
+      <description>
+        <p>v0.5.6 adds a 5-frame preview and Start/Cancel controls for batch image folders, improves stability when merging tens of thousands of frames into video, and fixes missing icons on Windows.</p>
+      </description>
+    </release>
     <release version="0.5.5" date="2026-12-05">
       <description>
         <p>v0.5.5 keeps the Color Space and filter dropdown menus cleanly inside the screen, fixes trash-can clear icons on Windows, makes encoder descriptions sharper and easier to read, and ensures the progress bar reaches 100% upon completion.</p>

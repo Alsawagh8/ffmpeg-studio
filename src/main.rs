@@ -1073,7 +1073,7 @@ fn build_quick_presets_box(vf_entry: &Entry, pix_dd: &DropDown) -> Box {
         dd.set_factory(Some(&btn_fac));
         dd.set_list_factory(Some(&make_modern_factory()));
         dd.set_hexpand(true);
-        let add_btn = Button::with_label((if is_arabic_system() { "➕ تطبيق" } else { "➕ Apply" }));
+        let add_btn = Button::with_label((if is_arabic_system() { "+ تطبيق" } else { "+ Apply" }));
         let warn_lbl = Label::new(Some(if is_arabic_system() {
             "⚠️ يتطلب اختيار عمق الألوان 10-bit من تبويب (الفيديو) لتفعيل HDR10"
         } else {
@@ -1195,7 +1195,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.5.5")
+        .title("FFmpeg Studio v0.5.6")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -1243,7 +1243,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.5.5")
+                .version("0.5.6")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .website("https://github.com/Alsawagh8/ffmpeg-studio")
@@ -1337,7 +1337,7 @@ fn build_ui(app: &adw::Application) {
 
     // --- Tab 1: File & Format ---
     let general_box = make_tab_box();
-    let select_btn = Button::with_label((if is_arabic_system() { "📂 اختر ملف المصدر (أو اسحب الملف وأفلته هنا)" } else { "📂 Select Source File (or Drag & Drop here)" }));
+    let select_btn = make_icon_btn("document-open-symbolic", if is_arabic_system() { "اختر ملف المصدر (أو اسحب الملف وأفلته هنا)" } else { "Select Source File (or Drag & Drop here)" });
     let file_label = Label::new(Some((if is_arabic_system() { "لم يتم اختيار ملف" } else { "No file selected" })));
     file_label.set_wrap(true);
 
@@ -1562,7 +1562,7 @@ fn build_ui(app: &adw::Application) {
         &[
             "اختر قالب فك ضغط وسيط أو إعادة ضغط...",
             "🗜️ فك ضغط بدون فقدان جودة — Lossless FFV1 (للأرشفة والمونتاج - MKV)",
-            "⚡ فك ضغط فائق السرعة — Lossless UTVideo (MKV)",
+            "[GPU] فك ضغط فائق السرعة — Lossless UTVideo (MKV)",
             "🎬 فك ضغط مونتاج احترافي — Apple ProRes 422 HQ (MOV)",
             "🎬 فك ضغط مونتاج سريع — Avid DNxHR HQ (MOV)",
             "📦 إعادة ضغط متوازن عالي الجودة (HEVC / CRF 22)",
@@ -1574,7 +1574,7 @@ fn build_ui(app: &adw::Application) {
         &[
             "Select Decompress or Re-Compress preset...",
             "🗜️ Lossless Decompress — FFV1 Archival / Editing (MKV)",
-            "⚡ Ultra-Fast Lossless Decompress — UTVideo (MKV)",
+            "[GPU] Ultra-Fast Lossless Decompress — UTVideo (MKV)",
             "🎬 Editing Intermediate — Apple ProRes 422 HQ (MOV)",
             "🎬 Fast Editing Intermediate — Avid DNxHR HQ (MOV)",
             "📦 Balanced High-Quality Re-Compress (HEVC / CRF 22)",
@@ -1664,7 +1664,7 @@ fn build_ui(app: &adw::Application) {
     let late_refresh: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
     let sub_box = make_tab_box();
     let hb_bar = Box::builder().orientation(Orientation::Horizontal).spacing(6).build();
-    let hb_all_btn = Button::with_label(if is_ar { "✅ كل التراكات" } else { "✅ All Tracks" });
+    let hb_all_btn = Button::with_label(if is_ar { "[OK] كل التراكات" } else { "[OK] All Tracks" });
     let hb_none_btn = Button::with_label(if is_ar { "🚫 إلغاء الكل" } else { "🚫 None" });
     let hb_scan_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("view-refresh-symbolic").label(if is_ar { "فحص التراكات" } else { "Scan Tracks" }).build()).build();
     hb_bar.append(&hb_all_btn);
@@ -1678,7 +1678,7 @@ fn build_ui(app: &adw::Application) {
     let track_checks: Rc<RefCell<Vec<gtk::CheckButton>>> = Rc::new(RefCell::new(Vec::new()));
 
     let sub_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
-    let sub_sel_btn = Button::with_label(if is_ar { "📂 اختر ملف ترجمة (.ass/.srt)" } else { "📂 Select Subtitle (.ass/.srt)" }); sub_sel_btn.set_hexpand(true);
+    let sub_sel_btn = make_icon_btn("document-open-symbolic", if is_ar { "اختر ملف ترجمة (.ass/.srt)" } else { "Select Subtitle (.ass/.srt)" }); sub_sel_btn.set_hexpand(true);
     let sub_clr_btn = make_icon_btn("user-trash-symbolic", if is_ar { "مسح" } else { "Clear" });
     sub_row.append(&sub_sel_btn); sub_row.append(&sub_clr_btn);
     let sub_en = Entry::builder().placeholder_text(if is_ar { "مسار الترجمة الخارجية..." } else { "External subtitle path..." }).build();
@@ -1808,7 +1808,7 @@ fn build_ui(app: &adw::Application) {
     vf_dropdown.set_hexpand(true);
     vf_dropdown.set_size_request(110, -1);
     let vf_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label(if is_arabic_system() { "شرح الفلتر" } else { "Filter Help" }).build()).build();
-    let add_vf_btn = Button::with_label((if is_arabic_system() { "➕ إضافة" } else { "➕ Add" }));
+    let add_vf_btn = Button::with_label((if is_arabic_system() { "+ إضافة" } else { "+ Add" }));
     vf_row.append(&vf_dropdown);
     vf_row.append(&vf_help_btn);
     vf_row.append(&add_vf_btn);
@@ -1821,7 +1821,7 @@ fn build_ui(app: &adw::Application) {
     let af_dropdown = make_dropdown(&caps.audio_filters, true);
     af_dropdown.set_hexpand(true);
     let af_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label(if is_arabic_system() { "شرح الفلتر" } else { "Filter Help" }).build()).build();
-    let add_af_btn = Button::with_label((if is_arabic_system() { "➕ إضافة" } else { "➕ Add" }));
+    let add_af_btn = Button::with_label((if is_arabic_system() { "+ إضافة" } else { "+ Add" }));
     af_row.append(&af_dropdown);
     af_row.append(&af_help_btn);
     af_row.append(&add_af_btn);
@@ -1888,6 +1888,7 @@ fn build_ui(app: &adw::Application) {
     // --- Tab 6: Images Studio ---
     let img_box = make_tab_box();
     let img_file: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+    let img_batch_dir: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
     let img_top_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
     let img_sel_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("document-open-symbolic").label(if is_ar { "اختر صورة للتعديل" } else { "Select Image" }).build()).build();
     img_sel_btn.set_hexpand(true);
@@ -1896,16 +1897,29 @@ fn build_ui(app: &adw::Application) {
     img_top_row.append(&img_batch_btn);
     img_box.append(&img_top_row);
 
-    let img_prev_card = Box::builder().orientation(Orientation::Horizontal).spacing(12).css_classes(["card"]).build();
+    let img_prev_card = Box::builder().orientation(Orientation::Vertical).spacing(8).css_classes(["card"]).build();
+    let img_top_prev = Box::builder().orientation(Orientation::Horizontal).spacing(12).build();
     let img_pic = gtk::Picture::new();
     img_pic.set_size_request(220, 140);
     img_pic.set_can_shrink(true);
+    let img_strip_box = Box::builder().orientation(Orientation::Horizontal).spacing(6).homogeneous(true).build();
+    img_strip_box.set_visible(false);
+    let mut img_strip_pics: Vec<gtk::Picture> = Vec::new();
+    for _ in 0..5 {
+        let sp = gtk::Picture::new();
+        sp.set_size_request(96, 68);
+        sp.set_can_shrink(true);
+        img_strip_box.append(&sp);
+        img_strip_pics.push(sp);
+    }
     let img_info_lbl = Label::new(Some(if is_ar { "اختر صورة (PNG / JPG / WebP / AVIF / BMP / TIFF) لمعاينتها وتعديلها..." } else { "Select an image (PNG / JPG / WebP / AVIF / BMP / TIFF) to preview & convert..." }));
     img_info_lbl.set_wrap(true);
     img_info_lbl.set_hexpand(true);
     img_info_lbl.set_xalign(0.0);
-    img_prev_card.append(&img_pic);
-    img_prev_card.append(&img_info_lbl);
+    img_top_prev.append(&img_pic);
+    img_top_prev.append(&img_info_lbl);
+    img_prev_card.append(&img_strip_box);
+    img_prev_card.append(&img_top_prev);
     img_box.append(&img_prev_card);
 
     let img_fmt_dd = DropDown::new(Some(StringList::new(&if is_ar {
@@ -2004,7 +2018,7 @@ fn build_ui(app: &adw::Application) {
     };
 
     let m2v_src_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
-    let m2v_folder_btn = Button::with_label(if is_ar { "📂 اختر مجلد الفريمات" } else { "📂 Select Frames Folder" });
+    let m2v_folder_btn = make_icon_btn("folder-open-symbolic", if is_ar { "اختر مجلد الفريمات" } else { "Select Frames Folder" });
     m2v_folder_btn.set_hexpand(true);
     let m2v_files_btn = make_icon_btn("image-x-generic-symbolic", if is_ar { "اختر صوراً محددة" } else { "Select Multiple Images" });
     m2v_files_btn.set_hexpand(true);
@@ -2053,14 +2067,14 @@ fn build_ui(app: &adw::Application) {
     img_box.append(&m2v_mid_sep);
 
     let m2v_hw_dd = DropDown::new(Some(StringList::new(&if is_ar {
-        vec!["⚡ الترميز: تلقائي كرت الشاشة (GPU Auto)", "🎮 VAAPI (كرت AMD / Intel على لينكس)", "🌋 Vulkan Video (كرت الشاشة)", "🟢 NVENC (كرت NVIDIA)", "🔵 Intel QSV (معالج/كرت إنتل)", "🔴 AMD AMF (ويندوز)", "💻 المعالج (CPU libx264)"]
+        vec!["[GPU] الترميز: تلقائي كرت الشاشة (GPU Auto)", "🎮 VAAPI (كرت AMD / Intel على لينكس)", "🌋 Vulkan Video (كرت الشاشة)", "[NVIDIA] NVENC (كرت NVIDIA)", "[Intel] Intel QSV (معالج/كرت إنتل)", "[AMD] AMD AMF (ويندوز)", "[CPU] المعالج (CPU libx264)"]
     } else {
-        vec!["⚡ Encoder: GPU Auto (Recommended)", "🎮 VAAPI (AMD / Intel Linux GPU)", "🌋 Vulkan Video (GPU)", "🟢 NVENC (NVIDIA GPU)", "🔵 Intel QSV (Intel GPU)", "🔴 AMD AMF (Windows GPU)", "💻 CPU (libx264)"]
+        vec!["[GPU] Encoder: GPU Auto (Recommended)", "🎮 VAAPI (AMD / Intel Linux GPU)", "🌋 Vulkan Video (GPU)", "[NVIDIA] NVENC (NVIDIA GPU)", "[Intel] Intel QSV (Intel GPU)", "[AMD] AMD AMF (Windows GPU)", "[CPU] CPU (libx264)"]
     })), gtk::Expression::NONE);
     img_box.append(&m2v_hw_dd);
 
     let m2v_act_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
-    let m2v_out_btn = Button::with_label(if is_ar { "📁 اختر مجلد الإخراج (إلزامي)" } else { "📁 Select Output Folder (Required)" });
+    let m2v_out_btn = make_icon_btn("folder-open-symbolic", if is_ar { "اختر مجلد الإخراج (إلزامي)" } else { "Select Output Folder (Required)" });
     m2v_out_btn.set_hexpand(true);
     align_btn_start(&m2v_out_btn);
     let m2v_out_clr = Button::from_icon_name("user-trash-symbolic");
@@ -2068,9 +2082,9 @@ fn build_ui(app: &adw::Application) {
     m2v_pb.add_css_class("studio-progress");
     m2v_pb.set_size_request(135, -1);
     m2v_pb.set_valign(gtk::Align::Center);
-    let m2v_run_btn = Button::with_label(if is_ar { "🚀 دمج الصور إلى فيديو" } else { "🚀 Merge to Video" });
+    let m2v_run_btn = make_icon_btn("media-playback-start-symbolic", if is_ar { "دمج الصور إلى فيديو" } else { "Merge to Video" });
     m2v_run_btn.add_css_class("suggested-action");
-    let m2v_cancel_btn = Button::with_label(if is_ar { "🛑 إيقاف" } else { "🛑 Cancel" });
+    let m2v_cancel_btn = make_icon_btn("process-stop-symbolic", if is_ar { "إيقاف" } else { "Cancel" });
     m2v_cancel_btn.set_sensitive(false);
     m2v_act_row.append(&m2v_out_btn);
     m2v_act_row.append(&m2v_out_clr);
@@ -2111,7 +2125,7 @@ fn build_ui(app: &adw::Application) {
                         imgs.sort_by_key(|p| natural_key(&p.file_name().unwrap_or_default().to_string_lossy()));
                         let cnt = imgs.len();
                         *mf2.borrow_mut() = imgs;
-                        il2.set_text(&if is_arabic_system() { format!("✅ تم العثور على {} صورة: {}", cnt, dir_path.display()) } else { format!("✅ Found {} images: {}", cnt, dir_path.display()) });
+                        il2.set_text(&if is_arabic_system() { format!("[OK] تم العثور على {} صورة: {}", cnt, dir_path.display()) } else { format!("[OK] Found {} images: {}", cnt, dir_path.display()) });
                     }}
                 });
             }
@@ -2129,7 +2143,7 @@ fn build_ui(app: &adw::Application) {
                         for i in 0..list.n_items() { if let Some(f) = list.item(i).and_then(|o| o.downcast::<gio::File>().ok()) { if let Some(p) = f.path() { imgs.push(p); } } }
                         let cnt = imgs.len();
                         *mf2.borrow_mut() = imgs;
-                        il2.set_text(&if is_arabic_system() { format!("✅ تم اختيار {} صورة محددة", cnt) } else { format!("✅ Selected {} images", cnt) });
+                        il2.set_text(&if is_arabic_system() { format!("[OK] تم اختيار {} صورة محددة", cnt) } else { format!("[OK] Selected {} images", cnt) });
                     }
                 });
             }
@@ -2144,12 +2158,12 @@ fn build_ui(app: &adw::Application) {
             if let Some(w) = wf.upgrade() {
                 let (ma2, ab2) = (ma.clone(), ab.clone());
                 FileDialog::builder().build().open(Some(&w), gio::Cancellable::NONE, move |res| {
-                    if let Ok(f) = res { if let Some(p) = f.path() { let name = p.file_name().unwrap_or_default().to_string_lossy().to_string(); *ma2.borrow_mut() = Some(p); ab2.set_label(&format!("🎵 {}", name)); } }
+                    if let Ok(f) = res { if let Some(p) = f.path() { let name = p.file_name().unwrap_or_default().to_string_lossy().to_string(); *ma2.borrow_mut() = Some(p); ab2.set_label(&format!("{}", name)); } }
                 });
             }
         });
         let (ma3, ab3) = (m2v_audio.clone(), m2v_aud_btn.clone());
-        m2v_aud_clr.connect_clicked(move |_| { *ma3.borrow_mut() = None; ab3.set_label(if is_arabic_system() { "🎵 صوت اختياري: بدون" } else { "🎵 Optional Audio: None" }); });
+        m2v_aud_clr.connect_clicked(move |_| { *ma3.borrow_mut() = None; ab3.set_label(if is_arabic_system() { "صوت اختياري: بدون" } else { "Optional Audio: None" }); });
     }
 
     {
@@ -2158,12 +2172,12 @@ fn build_ui(app: &adw::Application) {
             if let Some(w) = wf.upgrade() {
                 let (mo2, ob2) = (mo.clone(), ob.clone());
                 FileDialog::builder().build().select_folder(Some(&w), gio::Cancellable::NONE, move |res| {
-                    if let Ok(f) = res { if let Some(p) = f.path() { let disp = p.to_string_lossy().to_string(); *mo2.borrow_mut() = Some(p); ob2.set_label(&format!("📁 {}", disp)); } }
+                    if let Ok(f) = res { if let Some(p) = f.path() { let disp = p.to_string_lossy().to_string(); *mo2.borrow_mut() = Some(p); ob2.set_label(&format!("{}", disp)); } }
                 });
             }
         });
         let (mo3, ob3) = (m2v_out_dir.clone(), m2v_out_btn.clone());
-        m2v_out_clr.connect_clicked(move |_| { *mo3.borrow_mut() = None; ob3.set_label(if is_arabic_system() { "📁 اختر مجلد الإخراج (إلزامي)" } else { "📁 Select Output Folder (Required)" }); });
+        m2v_out_clr.connect_clicked(move |_| { *mo3.borrow_mut() = None; ob3.set_label(if is_arabic_system() { "اختر مجلد الإخراج (إلزامي)" } else { "Select Output Folder (Required)" }); });
     }
 
     {
@@ -2172,7 +2186,7 @@ fn build_ui(app: &adw::Application) {
             if let Ok(mut g) = ch_c.lock() { if let Some(mut c) = g.take() { let _ = c.kill(); } }
             cb_c.set_sensitive(false); cb_c.remove_css_class("destructive-action");
             rb_c.set_sensitive(true); pb_c.set_fraction(0.0);
-            il_c.set_text(if is_arabic_system() { "🛑 تم إيقاف عملية الدمج." } else { "🛑 Merge cancelled." });
+            il_c.set_text(if is_arabic_system() { "تم إيقاف عملية الدمج." } else { "Merge cancelled." });
         });
     }
     {
@@ -2222,7 +2236,7 @@ fn build_ui(app: &adw::Application) {
                 let esc = last.to_string_lossy().replace('\\', "/").replace('\'', "'\\''");
                 txt.push_str(&format!("file '{}'\n", esc));
             }
-            if let Err(e) = std::fs::write(&list_path, txt) { il.set_text(&format!("❌ Error: {}", e)); return; }
+            if let Err(e) = std::fs::write(&list_path, txt) { il.set_text(&format!("[X] Error: {}", e)); return; }
             let vcodec = match hw_d.selected() {
                 1 => "h264_vaapi", 2 => "h264_vulkan", 3 => "h264_nvenc", 4 => "h264_qsv", 5 => "h264_amf", 6 => "libx264",
                 _ => ["h264_nvenc", "h264_qsv", "h264_vaapi", "h264_vulkan", "h264_amf"].iter().find(|c| vencs.iter().any(|v| v.starts_with(*c))).copied().unwrap_or("libx264"),
@@ -2302,7 +2316,7 @@ fn build_ui(app: &adw::Application) {
                             match r {
                                 Ok(saved) => {
                                     pb_clone.set_fraction(1.0); pb_clone.set_text(Some("100%"));
-                                    il_clone.set_text(&if is_arabic_system() { format!("✅ تم إنشاء الفيديو بنجاح: {}", saved) } else { format!("✅ Video created successfully: {}", saved) });
+                                    il_clone.set_text(&if is_arabic_system() { format!("[OK] تم إنشاء الفيديو بنجاح: {}", saved) } else { format!("[OK] Video created successfully: {}", saved) });
                                 }
                                 Err(err) => { pb_clone.set_fraction(0.0); il_clone.set_text(&format!("ℹ️ {}", err)); }
                             }
@@ -2343,9 +2357,9 @@ fn build_ui(app: &adw::Application) {
 
     let buttons_row = Box::builder().orientation(Orientation::Horizontal).spacing(10).halign(gtk::Align::Center).build();
     let build_cmd_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("view-refresh-symbolic").label(if is_arabic_system() { "تحديث الأمر من الحقول" } else { "Refresh Command" }).build()).build();
-    let convert_btn = Button::with_label((if is_arabic_system() { "🚀 بدء التحويل" } else { "🚀 Start Encoding" }));
+    let convert_btn = make_icon_btn("media-playback-start-symbolic", if is_arabic_system() { "بدء التحويل" } else { "Start Encoding" });
     convert_btn.add_css_class("suggested-action");
-    let cancel_btn = Button::with_label((if is_arabic_system() { "🛑 إيقاف" } else { "🛑 Cancel" }));
+    let cancel_btn = make_icon_btn("process-stop-symbolic", if is_arabic_system() { "إيقاف" } else { "Cancel" });
     cancel_btn.add_css_class("destructive-action");
     cancel_btn.set_sensitive(false);
 
@@ -2354,7 +2368,7 @@ fn build_ui(app: &adw::Application) {
     let (ws, es, ms, szs, cls, outs, shds) = (window.downgrade(), sub_en.clone(), sub_mode.clone(), sub_size.clone(), sub_col.clone(), sub_outline_dd.clone(), sub_shadow_dd.clone());
     sub_sel_btn.connect_clicked(move |_| { if let Some(w) = ws.upgrade() { let (ec, mc, szc, clc, outc, shdc) = (es.clone(), ms.clone(), szs.clone(), cls.clone(), outs.clone(), shds.clone()); FileDialog::builder().build().open(Some(&w), gio::Cancellable::NONE, move |r| { if let Ok(f) = r { if let Some(p) = f.path() { let ps = p.to_string_lossy().to_string(); ec.set_text(&ps); if mc.selected()==0 { mc.set_selected(2); } if ps.to_lowercase().ends_with(".ass") { szc.set_selected(0); clc.set_selected(0); outc.set_selected(0); shdc.set_selected(0); } } } }); } });
     let (ec2, mc2) = (sub_en.clone(), sub_mode.clone()); sub_clr_btn.connect_clicked(move |_| { ec2.set_text(""); mc2.set_selected(0); });
-    let open_dir_btn = Button::with_label(if is_ar { "📂 فتح المجلد" } else { "📂 Open Folder" });
+    let open_dir_btn = make_icon_btn("folder-open-symbolic", if is_ar { "فتح المجلد" } else { "Open Folder" });
     let (so, oo) = (selected_file.clone(), output_name_entry.clone());
     open_dir_btn.connect_clicked(move |_| { let c = oo.text().trim().to_string(); if !c.is_empty() { open_dir(&c); } else if let Some(ref i) = *so.borrow() { open_dir(i); } });
 
@@ -2378,7 +2392,7 @@ fn build_ui(app: &adw::Application) {
     bottom_box.append(&Label::new(Some((if is_arabic_system() { "الأمر النهائي (ينفذ ما هو مكتوب هنا):" } else { "Final Command (executes exact text below):" }))));
     let cmd_row = Box::new(Orientation::Horizontal, 6);
     cmd_entry.set_hexpand(true);
-    let copy_cmd_btn = Button::with_label(if is_arabic_system() { "📋 نسخ" } else { "📋 Copy" });
+    let copy_cmd_btn = make_icon_btn("edit-copy-symbolic", if is_arabic_system() { "نسخ" } else { "Copy" });
     copy_cmd_btn.set_tooltip_text(Some(if is_arabic_system() { "نسخ الأمر النهائي إلى الحافظة" } else { "Copy final FFmpeg command to clipboard" }));
     {
         let ce = cmd_entry.clone();
@@ -2387,10 +2401,10 @@ fn build_ui(app: &adw::Application) {
             let text = ce.text();
             if let Some(display) = gdk::Display::default() {
                 display.clipboard().set_text(text.as_str());
-                btn.set_label(if is_arabic_system() { "✅ تم النسخ" } else { "✅ Copied" });
+                btn.set_label(if is_arabic_system() { "[OK] تم النسخ" } else { "[OK] Copied" });
                 let b = btn.clone();
                 glib::timeout_add_local_once(Duration::from_secs(2), move || {
-                    b.set_label(if is_arabic_system() { "📋 نسخ" } else { "📋 Copy" });
+                    b.set_label(if is_arabic_system() { "نسخ" } else { "Copy" });
                 });
             }
         });
@@ -2876,15 +2890,16 @@ fn build_ui(app: &adw::Application) {
         let rp5 = refresh_preview.clone(); img_q_scale.connect_value_changed(move |_| rp5());
         let rp6 = refresh_preview.clone(); img_w_entry.connect_changed(move |_| rp6());
         let rp7 = refresh_preview.clone(); img_h_entry.connect_changed(move |_| rp7());
-        let win_i = window.clone(); let if_s = img_file.clone(); let pic_i = img_pic.clone(); let info_i = img_info_lbl.clone(); let rp_i = refresh_preview.clone();
+        let win_i = window.clone(); let if_s = img_file.clone(); let pic_i = img_pic.clone(); let strip_i = img_strip_box.clone(); let ibd_i = img_batch_dir.clone(); let info_i = img_info_lbl.clone(); let rp_i = refresh_preview.clone();
         img_sel_btn.connect_clicked(move |_| {
             let dlg = gtk::FileDialog::builder().title(if is_ar { "اختر صورة" } else { "Select Image" }).build();
             let filter = gtk::FileFilter::new();
             for ext in ["png","jpg","jpeg","webp","avif","bmp","tiff","tif","gif","heic","PNG","JPG","JPEG","WEBP","AVIF"] { filter.add_suffix(ext); }
             let filters = gio::ListStore::new::<gtk::FileFilter>(); filters.append(&filter); dlg.set_filters(Some(&filters));
-            let if_c = if_s.clone(); let pic_c = pic_i.clone(); let info_c = info_i.clone(); let rp_c = rp_i.clone();
+            let if_c = if_s.clone(); let pic_c = pic_i.clone(); let strip_c = strip_i.clone(); let ibd_c = ibd_i.clone(); let info_c = info_i.clone(); let rp_c = rp_i.clone();
             dlg.open(Some(&win_i), gio::Cancellable::NONE, move |res| {
                 if let Ok(Some(p)) = res.map(|f| f.path()) {
+                    *ibd_c.borrow_mut() = None; strip_c.set_visible(false); pic_c.set_visible(true);
                     let p_str = p.to_string_lossy().to_string(); *if_c.borrow_mut() = Some(p_str.clone()); pic_c.set_filename(Some(&p));
                     let sz_kb = std::fs::metadata(&p).map(|m| m.len() / 1024).unwrap_or(0);
                     let probe = new_std_cmd("ffprobe").args(["-v","error","-select_streams","v:0","-show_entries","stream=width,height,codec_name","-of","csv=p=0",&p_str]).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
@@ -3002,14 +3017,14 @@ fn build_ui(app: &adw::Application) {
                         }
                         pb_u.set_fraction(1.0);
                         st_u.set_text(&if is_ar {
-                            format!("✅ تم استخراج {} صورة داخل مجلد: {}", cnt, out_dir_u.file_name().and_then(|n| n.to_str()).unwrap_or(""))
+                            format!("[OK] تم استخراج {} صورة داخل مجلد: {}", cnt, out_dir_u.file_name().and_then(|n| n.to_str()).unwrap_or(""))
                         } else {
-                            format!("✅ Extracted {} frame(s) into: {}", cnt, out_dir_u.file_name().and_then(|n| n.to_str()).unwrap_or(""))
+                            format!("[OK] Extracted {} frame(s) into: {}", cnt, out_dir_u.file_name().and_then(|n| n.to_str()).unwrap_or(""))
                         });
                         if let Ok(mut sf) = sel_u.try_borrow_mut() { *sf = Some(out_dir_u.join("index.png").to_string_lossy().to_string()); }
                         glib::ControlFlow::Break
                     }
-                    Ok(Err(e)) => { pb_u.set_fraction(0.0); st_u.set_text(&format!("❌ {}", e)); glib::ControlFlow::Break }
+                    Ok(Err(e)) => { pb_u.set_fraction(0.0); st_u.set_text(&format!("[X] {}", e)); glib::ControlFlow::Break }
                     Err(std::sync::mpsc::TryRecvError::Empty) => { pb_u.pulse(); glib::ControlFlow::Continue }
                     Err(_) => glib::ControlFlow::Break,
                 }
@@ -3247,7 +3262,7 @@ fn build_ui(app: &adw::Application) {
             }
             root.append(&pre_row);
             let act_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).homogeneous(true).build();
-            let apply_b = Button::with_label(if is_ar { "✅ اعتماد القص" } else { "✅ Apply Trim" }); apply_b.add_css_class("suggested-action");
+            let apply_b = Button::with_label(if is_ar { "[OK] اعتماد القص" } else { "[OK] Apply Trim" }); apply_b.add_css_class("suggested-action");
             let clear_b = Button::builder().child(&adw::ButtonContent::builder().icon_name("view-refresh-symbolic").label(if is_ar { "إلغاء القص" } else { "Clear Trim" }).build()).build();
             act_row.append(&apply_b); act_row.append(&clear_b); root.append(&act_row);
             {
@@ -3278,7 +3293,7 @@ fn build_ui(app: &adw::Application) {
         let txt_w = warn_lbl.clone();
         move || {
             let vc_raw = get_dropdown_text(&v_w, "");
-            let vc_txt = vc_raw.trim_start_matches('⚡').trim().split_whitespace().next().unwrap_or("");
+            let vc_txt = vc_raw.trim_start_matches("[GPU]").trim().split_whitespace().next().unwrap_or("");
             let ch_sel = c_w.selected();
             let px_sel = p_w.selected();
             let src_10 = sf_w.borrow().as_deref().map(is_source_10bit).unwrap_or(false);
@@ -3369,9 +3384,9 @@ fn build_ui(app: &adw::Application) {
             if let Ok(meta) = std::fs::metadata(&p_str) {
                 let mb = meta.len() as f64 / 1048576.0;
                 if is_ar {
-                    out_lines.push(format!("📁 <b>الحجم:</b> \u{2066}{:.1} MB\u{2069}", mb));
+                    out_lines.push(format!("<b>الحجم:</b> \u{2066}{:.1} MB\u{2069}", mb));
                 } else {
-                    out_lines.push(format!("📁 <b>Size:</b> {:.1} MB", mb));
+                    out_lines.push(format!("<b>Size:</b> {:.1} MB", mb));
                 }
             }
             if let Ok(o) = new_std_cmd("ffprobe").args(["-v","error","-show_entries","format=duration:stream=index,codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels,bit_rate:stream_tags=language,title","-of","default=noprint_wrappers=1",&p_str]).output() {
@@ -3454,7 +3469,7 @@ fn build_ui(app: &adw::Application) {
                         let imgs: Vec<PathBuf> = imgs.into_iter().filter(|p| std::fs::metadata(p).map(|m| m.len() > 256).unwrap_or(false)).collect();
                         while let Some(c) = pbox_c.first_child() { pbox_c.remove(&c); }
                         if imgs.is_empty() {
-                            let no_img = Label::new(Some(if is_ar { "🎵 ملف صوتي أو بدون إطارات" } else { "🎵 Audio or no frames" }));
+                            let no_img = Label::new(Some(if is_ar { "ملف صوتي أو بدون إطارات" } else { "Audio or no frames" }));
                             no_img.set_vexpand(true);
                             pbox_c.append(&no_img);
                         } else {
@@ -3555,7 +3570,7 @@ fn build_ui(app: &adw::Application) {
             if let Some(ref mut child) = *guard {
                 use std::io::Write;
                 if let Some(ref mut stdin) = child.stdin { let _ = stdin.write_all(b"q\n"); let _ = stdin.flush(); } else { let _ = child.kill(); }
-                st_lbl_cancel.set_text((if is_arabic_system() { "🛑 تم إيقاف التحويل." } else { "🛑 Encoding cancelled." }));
+                st_lbl_cancel.set_text((if is_arabic_system() { "تم إيقاف التحويل." } else { "Encoding cancelled." }));
             }
         }
     });
@@ -3738,16 +3753,16 @@ fn build_ui(app: &adw::Application) {
 
             match wait_res {
                 Some(Ok(status)) if status.success() => {
-                    let msg = if wc_thread.load(std::sync::atomic::Ordering::SeqCst) { if is_arabic_system() { "🛑 تم إيقاف التحويل (Exiting normally, received 'q') — تم حفظ الجزء المحوّل بنجاح." } else { "🛑 Exiting normally, received quit ('q') — Partial output saved cleanly." } } else if is_arabic_system() { "✅ اكتمل التحويل بنجاح!" } else { "✅ Encoding completed successfully!" }; let _ = tx.send(ProgressMsg::Done(Ok(msg.to_string())));
+                    let msg = if wc_thread.load(std::sync::atomic::Ordering::SeqCst) { if is_arabic_system() { "تم إيقاف التحويل (Exiting normally, received 'q') — تم حفظ الجزء المحوّل بنجاح." } else { "Exiting normally, received quit ('q') — Partial output saved cleanly." } } else if is_arabic_system() { "[OK] اكتمل التحويل بنجاح!" } else { "[OK] Encoding completed successfully!" }; let _ = tx.send(ProgressMsg::Done(Ok(msg.to_string())));
                 }
                 Some(Ok(_)) => {
                     let last: Vec<&str> = err_str.lines().rev().take(4).collect();
                     let joined = last.into_iter().rev().collect::<Vec<&str>>().join("
 ");
-                    let _ = tx.send(ProgressMsg::Done(Err(format!("{}\n{}", if is_arabic_system() { "❌ توقف أو خطأ:" } else { "❌ Stopped or Error:" }, joined))));
+                    let _ = tx.send(ProgressMsg::Done(Err(format!("{}\n{}", if is_arabic_system() { "[X] توقف أو خطأ:" } else { "[X] Stopped or Error:" }, joined))));
                 }
                 _ => {
-                    let _ = tx.send(ProgressMsg::Done(Err((if is_arabic_system() { "❌ تعذر إتمام العملية." } else { "❌ Operation failed." }).to_string())));
+                    let _ = tx.send(ProgressMsg::Done(Err((if is_arabic_system() { "[X] تعذر إتمام العملية." } else { "[X] Operation failed." }).to_string())));
                 }
             }
         });

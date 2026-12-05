@@ -1,19 +1,17 @@
-## What's New in v0.5.5
+## What's New in v0.5.6
 
-* **Cleaner Dropdown Menus (Color Space & Filters):** Fixed wide dropdown menus (such as Color Space & Grading presets) so they always fit neatly inside the window on both Windows and Linux without overflowing off-screen.
-* **Sharper Encoder & Option Descriptions:** Improved text clarity and contrast for the subtitle lines beneath video/audio encoders and presets across Windows and Linux.
-* **Proper Clear Icons on Windows:** Replaced missing emoji glyphs on Windows with crisp native trash-can icons for clearing selected files and audio tracks.
-* **Accurate 100% Completion Progress:** Fixed the progress bar so it cleanly displays **100%** as soon as video encoding or merging images into video finishes.
+* **Better Batch Image Folders:** Preview 5 frames side-by-side when picking a folder, adjust your settings first, and control progress with **Start Encoding** and **Cancel**.
+* **Smooth Large Video Merging:** Improved stability and progress accuracy when merging tens of thousands of images into video on Windows and Linux.
+* **Clean Windows Icons:** Fixed missing button and section icons on Windows.
 
 ---
 
 <div dir="rtl" align="right">
 
-## ما الجديد في الإصدار v0.5.5
+## ما الجديد في الإصدار v0.5.6
 
-* **قوائم منسدلة متناسقة داخل حدود الشاشة:** ضبط عرض القوائم المنسدلة الطويلة (مثل قائمة مساحات الألوان والفلاتر) لتظهر كاملة داخل نافذة البرنامج على ويندوز ولينكس دون أن تخرج عن حدود الشاشة.
-* **وضوح أعلى لوصف الترميزات والخيارات:** تحسين وضوح وقراءة السطر التوضيحي أسفل كل ترميز (مثل كروت الشاشة والفلاتر) على ويندوز ولينكس.
-* **أيقونات حذف واضحة على ويندوز:** استبدال رموز الحذف غير المدعومة على ويندوز بأيقونة سلة مهملات واضحة لمسح الملفات والمسارات المختارة.
-* **اكتمال شريط التقدم عند 100%:** إصلاح شريط التقدم ليصل إلى **100%** بدقة فور انتهاء التحويل أو دمج الصور إلى فيديو.
+* **تحسين تحويل مجلدات الصور:** معاينة 5 صور متجاورة عند اختيار المجلد، مع التحكم الكامل عبر أزرار **بدء التحويل** و **إيقاف** ودقة شريط التقدم.
+* **ثبات أعلى عند دمج آلاف الصور إلى فيديو:** تحسين الأداء والاستقرار عند دمج عشرات الآلاف من الصور على ويندوز ولينكس.
+* **وضوح الأيقونات على ويندوز:** إصلاح جميع الأيقونات الناقصة في الأزرار والأقسام على نظام ويندوز.
 
 </div>

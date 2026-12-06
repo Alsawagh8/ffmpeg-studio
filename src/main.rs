@@ -360,7 +360,7 @@ impl FfmpegCapabilities {
                         if ve.len() > 2 && ae.len() > 2 && !fm.is_empty() && !vf.is_empty() {
                             return Self {
                                 video_encoders: ve,
-                                audio_encoders: ae,
+                                audio_encoders: format_and_sort_audio_encoders(ae),
                                 formats: fm,
                                 video_filters: vf,
                                 audio_filters: af,
@@ -380,6 +380,7 @@ impl FfmpegCapabilities {
             "copy".to_string(),
             (if is_arabic_system() { "none (بدون صوت)" } else { "none (No Audio)" }).to_string(),
         ];
+        let mut detected_audio_encoders: Vec<String> = Vec::new();
         let mut formats: Vec<String> = ["mp4","mkv","webm","mov","avi","mp3","m4a","flac","wav","opus","ogg"]
             .iter()
             .map(|x| x.to_string())
@@ -416,13 +417,25 @@ impl FfmpegCapabilities {
                     && !trimmed.starts_with("A..... =")
                 {
                     if let Some(name) = trimmed[7..].split_whitespace().next() {
-                        audio_encoders.push(name.to_string());
+                        detected_audio_encoders.push(name.to_string());
                     }
                 }
             }
             let pref_order = ["libsvtav1","libaom-av1","librav1e","libx265","libkvazaar","libx264","libx264rgb","libopenh264","libvpx-vp9","libvpx","prores","prores_ks","prores_aw","dnxhd","ffv1","utvideo"];
             sw_video_encoders.sort_by_key(|x| pref_order.iter().position(|&p| p == x.as_str()).unwrap_or(99));
             video_encoders.extend(sw_video_encoders);
+            let a_pref_order = [
+                "pcm_f32le", "pcm_s32le", "pcm_s24le", "pcm_s16le",
+                "flac", "alac", "wavpack", "tta",
+                "libopus", "opus",
+                "eac3", "truehd", "dts", "dca",
+                "aac", "libfdk_aac",
+                "ac3",
+                "libmp3lame", "mp3",
+                "libvorbis", "vorbis",
+            ];
+            detected_audio_encoders.sort_by_key(|x| a_pref_order.iter().position(|&p| p == x.as_str()).unwrap_or(99));
+            audio_encoders.extend(detected_audio_encoders); audio_encoders = format_and_sort_audio_encoders(audio_encoders);
         }
 
         if let Some(output) = mux_out {
@@ -881,26 +894,144 @@ fn set_icon_btn_text(b: &Button, icon_name: &str, text: &str) {
     b.set_child(Some(&hbox));
 }
 
+fn check_audio_compat_msg(fmt_raw: &str, codec_raw: &str, br_idx: u32, is_ar: bool) -> Option<String> {
+    let fmt = fmt_raw.trim().to_lowercase();
+    let codec = codec_raw.split(" (").next().unwrap_or(codec_raw).trim().to_lowercase();
+    if codec.is_empty() || codec == "copy" || codec.starts_with("none") {
+        return None;
+    }
+    if fmt == "webm" && !["libopus", "opus", "libvorbis", "vorbis"].contains(&codec.as_str()) {
+        return Some(if is_ar {
+            "⚠️ تنبيه التوافق: صيغة WebM تدعم ترميزات libopus و libvorbis فقط — غيّر الصيغة إلى MKV أو اختر libopus.".to_string()
+        } else {
+            "⚠️ Compatibility Warning: WebM only supports libopus and libvorbis — switch format to MKV or select libopus.".to_string()
+        });
+    }
+    if (fmt == "mp4" || fmt == "m4a") && (codec.starts_with("pcm_") || codec == "libvorbis" || codec == "vorbis") {
+        return Some(if is_ar {
+            "⚠️ تنبيه التوافق: صيغة MP4/M4A لا تدعم ترميز PCM غير المضغوط أو Vorbis — غيّر الصيغة إلى MKV أو MOV.".to_string()
+        } else {
+            "⚠️ Compatibility Warning: MP4/M4A does not support uncompressed PCM or Vorbis — switch format to MKV or MOV.".to_string()
+        });
+    }
+    if fmt == "mov" && ["libopus", "opus", "libvorbis", "vorbis"].contains(&codec.as_str()) {
+        return Some(if is_ar {
+            "⚠️ تنبيه التوافق: صيغة MOV لا تدعم Opus أو Vorbis — يُنصح بتغيير الصيغة إلى MKV.".to_string()
+        } else {
+            "⚠️ Compatibility Warning: MOV does not support Opus or Vorbis — switch format to MKV.".to_string()
+        });
+    }
+    if fmt == "ogg" && !["libvorbis", "vorbis", "libopus", "opus", "flac", "speex"].contains(&codec.as_str()) {
+        return Some(if is_ar {
+            "⚠️ تنبيه التوافق: صيغة OGG تدعم Vorbis و Opus و FLAC فقط.".to_string()
+        } else {
+            "⚠️ Compatibility Warning: OGG only supports Vorbis, Opus, and FLAC.".to_string()
+        });
+    }
+    if fmt == "wav" && !codec.starts_with("pcm_") {
+        return Some(if is_ar {
+            "⚠️ تنبيه التوافق: صيغة WAV مخصصة لترميزات PCM غير المضغوطة (مثل pcm_s16le أو pcm_s24le).".to_string()
+        } else {
+            "⚠️ Compatibility Warning: WAV requires uncompressed PCM encoders (such as pcm_s16le or pcm_s24le).".to_string()
+        });
+    }
+    if fmt == "flac" && codec != "flac" {
+        return Some(if is_ar {
+            "⚠️ تنبيه التوافق: حاوية FLAC تتطلب اختيار ترميز flac.".to_string()
+        } else {
+            "⚠️ Compatibility Warning: FLAC container requires the flac encoder.".to_string()
+        });
+    }
+    if fmt == "mp3" && codec != "libmp3lame" && codec != "mp3" {
+        return Some(if is_ar {
+            "⚠️ تنبيه التوافق: حاوية MP3 تتطلب اختيار ترميز libmp3lame.".to_string()
+        } else {
+            "⚠️ Compatibility Warning: MP3 container requires the libmp3lame encoder.".to_string()
+        });
+    }
+    if fmt == "opus" && codec != "libopus" && codec != "opus" {
+        return Some(if is_ar {
+            "⚠️ تنبيه التوافق: حاوية Opus تتطلب اختيار ترميز libopus.".to_string()
+        } else {
+            "⚠️ Compatibility Warning: Opus container requires the libopus encoder.".to_string()
+        });
+    }
+    if codec == "ac3" && br_idx >= 9 {
+        return Some(if is_ar {
+            "⚠️ تنبيه معدل البت: ترميز AC3 القياسي يدعم حتى 640k كحد أقصى — اختر eac3 لمعدل بت أعلى.".to_string()
+        } else {
+            "⚠️ Bitrate Warning: Standard AC3 supports up to 640k max — choose eac3 for higher bitrates.".to_string()
+        });
+    }
+    None
+}
+
+fn format_and_sort_audio_encoders(raw_list: Vec<String>) -> Vec<String> {
+    let is_ar = is_arabic_system();
+    let mut head = Vec::new();
+    let mut others = Vec::new();
+    for item in raw_list {
+        let base = item.split(" (").next().unwrap_or(&item).trim().to_string();
+        if base.is_empty() { continue; }
+        if base == "copy" {
+            if !head.iter().any(|x| x == "copy") { head.insert(0, "copy".to_string()); }
+        } else if base == "none" {
+            let nl = if is_ar { "none (بدون صوت)" } else { "none (No Audio)" }.to_string();
+            if !head.iter().any(|x| x.starts_with("none")) { head.push(nl); }
+        } else {
+            let cb = if base == "opus" { "libopus".to_string() } else { base };
+            if !others.contains(&cb) { others.push(cb); }
+        }
+    }
+    let order = [
+        "aac", "libfdk_aac", "ac3", "eac3", "flac", "libmp3lame", "mp3",
+        "libopus", "opus", "alac", "libvorbis", "vorbis",
+        "pcm_f32le", "pcm_s32le", "pcm_s24le", "pcm_s16le",
+    ];
+    others.sort_by_key(|x| order.iter().position(|&p| p == x.as_str()).unwrap_or(99));
+    let fmt: Vec<String> = others.into_iter().map(|n| {
+        let d = match n.as_str() {
+            "pcm_f32le" => Some(if is_ar { "PCM 32-bit Float — أعلى جودة استوديو غير مضغوط" } else { "PCM 32-bit Float — Uncompressed Studio" }),
+            "pcm_s32le" => Some(if is_ar { "PCM 32-bit — صوت استوديو غير مضغوط" } else { "PCM 32-bit — Uncompressed Studio" }),
+            "pcm_s24le" => Some(if is_ar { "PCM 24-bit — صوت احترافي غير مضغوط" } else { "PCM 24-bit — Uncompressed Pro" }),
+            "pcm_s16le" => Some(if is_ar { "PCM 16-bit — صوت CD غير مضغوط" } else { "PCM 16-bit — Uncompressed CD" }),
+            "flac" => Some(if is_ar { "Lossless — ضغط بدون فقدان جودة" } else { "Lossless — No Quality Loss" }),
+            "alac" => Some(if is_ar { "Apple Lossless — بدون فقدان جودة" } else { "Apple Lossless — Lossless" }),
+            "libopus" | "opus" => Some(if is_ar { "Opus — أعلى كفاءة صوتية حديثة" } else { "Opus — Modern High-Efficiency" }),
+            "eac3" => Some(if is_ar { "Dolby Digital Plus — صوت محيطي عالي" } else { "Dolby Digital Plus — Surround" }),
+            "aac" | "libfdk_aac" => Some(if is_ar { "AAC — الأكثر توافقاً للفيديو والأجهزة" } else { "AAC — Most Compatible" }),
+            "ac3" => Some(if is_ar { "Dolby Digital — صوت محيطي قياسي" } else { "Dolby Digital — Standard Surround" }),
+            "libmp3lame" | "mp3" => Some(if is_ar { "MP3 — الأكثر شيوعاً للصوتيات" } else { "MP3 — Universal Audio" }),
+            "libvorbis" | "vorbis" => Some(if is_ar { "Ogg Vorbis — صوت مفتوح المصدر" } else { "Ogg Vorbis — Open Source" }),
+            _ if n.starts_with("pcm_") => Some(if is_ar { "PCM غير مضغوط (WAV)" } else { "Uncompressed PCM (WAV)" }),
+            _ => None,
+        };
+        match d { Some(txt) => format!("{} ({})", n, txt), None => n }
+    }).collect();
+    head.extend(fmt);
+    head
+}
+
 fn make_modern_factory() -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
     factory.connect_setup(|_, list_item| {
         let item = list_item.downcast_ref::<gtk::ListItem>().unwrap();
         let vbox = Box::new(Orientation::Vertical, 2);
-        vbox.set_margin_top(4);
-        vbox.set_margin_bottom(4);
-        vbox.set_margin_start(6);
-        vbox.set_margin_end(6);
+        vbox.set_width_request(360);
+        vbox.set_margin_top(6);
+        vbox.set_margin_bottom(6);
+        vbox.set_margin_start(10);
+        vbox.set_margin_end(10);
 
         let title_lbl = Label::new(None);
         title_lbl.set_halign(gtk::Align::Start);
-        title_lbl.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        title_lbl.set_max_width_chars(44);
+        title_lbl.set_ellipsize(gtk::pango::EllipsizeMode::None);
         title_lbl.add_css_class("modern-dd-title");
 
         let sub_lbl = Label::new(None);
         sub_lbl.set_halign(gtk::Align::Start);
         sub_lbl.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        sub_lbl.set_max_width_chars(44);
+        sub_lbl.set_max_width_chars(56);
         sub_lbl.add_css_class("modern-dd-sub");
         
         vbox.append(&title_lbl);
@@ -1221,6 +1352,71 @@ fn build_ui(app: &adw::Application) {
         "light" => style_mgr.set_color_scheme(adw::ColorScheme::ForceLight),
         _ => style_mgr.set_color_scheme(adw::ColorScheme::Default),
     }
+    let oled_provider = gtk::CssProvider::new();
+    if let Some(display) = gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &oled_provider,
+            gtk::STYLE_PROVIDER_PRIORITY_USER,
+        );
+    }
+    let apply_oled_css = {
+        let op = oled_provider.clone();
+        move |is_dark: bool| {
+            if is_dark {
+                op.load_from_data("
+                    @define-color window_bg_color #000000;
+                    @define-color window_fg_color #f3f4f6;
+                    @define-color headerbar_bg_color #000000;
+                    @define-color headerbar_backdrop_color #000000;
+                    @define-color headerbar_fg_color #f3f4f6;
+                    @define-color view_bg_color #0e0e12;
+                    @define-color card_bg_color #141419;
+                    @define-color popover_bg_color #121217;
+                    @define-color dialog_bg_color #0b0b0e;
+
+                    window.background {
+                        background-color: #000000;
+                    }
+                    headerbar {
+                        background-color: #000000;
+                        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                        box-shadow: none;
+                    }
+                    viewswitcher button:checked {
+                        background-color: #18181f;
+                        border: 1px solid rgba(255, 255, 255, 0.14);
+                    }
+                    entry, dropdown > button, button:not(.flat):not(.suggested-action):not(.destructive-action) {
+                        background-color: #141419;
+                        border: 1px solid rgba(255, 255, 255, 0.11);
+                    }
+                    entry:focus, dropdown > button:focus {
+                        border-color: rgba(255, 255, 255, 0.28);
+                    }
+                    textview, textview text {
+                        background-color: #0e0e12;
+                    }
+                    popover > contents {
+                        background-color: #121217;
+                        border: 1px solid rgba(255, 255, 255, 0.14);
+                    }
+                    separator {
+                        background-color: rgba(255, 255, 255, 0.08);
+                    }
+                ");
+            } else {
+                op.load_from_data("");
+            }
+        }
+    };
+    apply_oled_css(style_mgr.is_dark());
+    {
+        let apply_fn = apply_oled_css.clone();
+        style_mgr.connect_dark_notify(move |sm| {
+            apply_fn(sm.is_dark());
+        });
+    }
 
     let about_btn = Button::from_icon_name("help-about-symbolic");
     about_btn.add_css_class("flat");
@@ -1234,7 +1430,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.5.6")
+        .title("FFmpeg Studio v0.5.7")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -1282,7 +1478,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.5.6")
+                .version("0.5.7")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .website("https://github.com/Alsawagh8/ffmpeg-studio")
@@ -1686,18 +1882,148 @@ fn build_ui(app: &adw::Application) {
     audio_row.append(&audio_dropdown);
     audio_row.append(&audio_help_btn);
 
-    let a_bitrate_entry = Entry::builder().placeholder_text((if is_arabic_system() { "مثال: 192k" } else { "e.g. 192k" })).build();
-    let sample_rate_entry = Entry::builder().placeholder_text((if is_arabic_system() { "مثال: 48000" } else { "e.g. 48000" })).build();
-    let channels_entry = Entry::builder().placeholder_text((if is_arabic_system() { "مثال: 2" } else { "e.g. 2" })).build();
+    let a_bitrate_opts: Vec<String> = vec![
+        (if is_arabic_system() { "Auto (تلقائي)" } else { "Auto" }).to_string(),
+        "96k".to_string(),
+        "128k".to_string(),
+        "160k".to_string(),
+        "192k".to_string(),
+        "256k".to_string(),
+        "320k".to_string(),
+        "512k".to_string(),
+        "640k".to_string(),
+        "648k".to_string(),
+        "768k".to_string(),
+        (if is_arabic_system() { "Custom (مخصص)" } else { "Custom" }).to_string(),
+    ];
+    let a_bitrate_dd = make_dropdown(&a_bitrate_opts, false);
+    let a_bitrate_entry = Entry::builder()
+        .placeholder_text(if is_arabic_system() { "أدخل معدل البت المخصص (مثال: 448k أو 448)" } else { "Enter custom bitrate (e.g. 448k or 448)" })
+        .build();
+    a_bitrate_entry.set_visible(false);
+    {
+        let abe = a_bitrate_entry.clone();
+        a_bitrate_dd.connect_selected_notify(move |dd| {
+            abe.set_visible(dd.selected() == 11);
+        });
+    }
 
-    audio_box.append(&Label::new(Some((if is_arabic_system() { "ترميز الصوت (-c:a):" } else { "Audio Codec (-c:a):" }))));
+    let channels_opts: Vec<String> = vec![
+        (if is_arabic_system() { "Original (الأصلية)" } else { "Original" }).to_string(),
+        "Mono (1.0)".to_string(),
+        "Stereo (2.0)".to_string(),
+        "2.1 Surround (3)".to_string(),
+        "5.1 Surround (6)".to_string(),
+        "7.1 Surround (8)".to_string(),
+        (if is_arabic_system() { "Custom (مخصص)" } else { "Custom" }).to_string(),
+    ];
+    let channels_dd = make_dropdown(&channels_opts, false);
+    let channels_entry = Entry::builder()
+        .placeholder_text(if is_arabic_system() { "أدخل عدد القنوات المخصص (مثال: 4 أو 10)" } else { "Enter custom channels (e.g. 4 or 10)" })
+        .build();
+    channels_entry.set_visible(false);
+    {
+        let ace = channels_entry.clone();
+        channels_dd.connect_selected_notify(move |dd| {
+            ace.set_visible(dd.selected() == 6);
+        });
+    }
+
+    let sample_rate_opts: Vec<String> = vec![
+        (if is_arabic_system() { "Original (الأصلي)" } else { "Original" }).to_string(),
+        "32000 Hz".to_string(),
+        "44100 Hz".to_string(),
+        "48000 Hz".to_string(),
+        "96000 Hz".to_string(),
+        "192000 Hz".to_string(),
+        (if is_arabic_system() { "Custom (مخصص)" } else { "Custom" }).to_string(),
+    ];
+    let sample_rate_dd = make_dropdown(&sample_rate_opts, false);
+    let sample_rate_entry = Entry::builder()
+        .placeholder_text(if is_arabic_system() { "أدخل تردد العينات بالهرتز (مثال: 88200 أو 22050)" } else { "Enter custom sample rate in Hz (e.g. 88200)" })
+        .build();
+    sample_rate_entry.set_visible(false);
+    {
+        let are = sample_rate_entry.clone();
+        sample_rate_dd.connect_selected_notify(move |dd| {
+            are.set_visible(dd.selected() == 6);
+        });
+    }
+
+    let volume_opts: Vec<String> = vec![
+        (if is_arabic_system() { "Original (0 dB)" } else { "Original (0 dB)" }).to_string(),
+        "-6 dB".to_string(),
+        "-3 dB".to_string(),
+        "+3 dB".to_string(),
+        "+6 dB".to_string(),
+        "+10 dB".to_string(),
+        "+12 dB".to_string(),
+        (if is_arabic_system() { "Custom (مخصص)" } else { "Custom" }).to_string(),
+    ];
+    let volume_dd = make_dropdown(&volume_opts, false);
+    let volume_custom_entry = Entry::builder()
+        .placeholder_text(if is_arabic_system() { "أدخل قيمة الصوت بالديسيبل (مثال: 4.5 أو -8)" } else { "Enter volume in dB (e.g. 4.5 or -8)" })
+        .build();
+    volume_custom_entry.set_visible(false);
+    {
+        let vce = volume_custom_entry.clone();
+        volume_dd.connect_selected_notify(move |dd| {
+            vce.set_visible(dd.selected() == 7);
+        });
+    }
+
+    let loudnorm_chk = gtk::CheckButton::with_label(if is_arabic_system() {
+        "تطبيع مستوى الصوت الذكي (Loudness Normalization - EBU R128)"
+    } else {
+        "Smart Loudness Normalization (EBU R128 - loudnorm)"
+    });
+
+    {
+        let (bd, be, cd, ce, sd, se, vd, ve, lc) = (
+            a_bitrate_dd.clone(), a_bitrate_entry.clone(),
+            channels_dd.clone(), channels_entry.clone(),
+            sample_rate_dd.clone(), sample_rate_entry.clone(),
+            volume_dd.clone(), volume_custom_entry.clone(),
+            loudnorm_chk.clone(),
+        );
+        audio_dropdown.connect_selected_notify(move |dd| {
+            let txt = get_dropdown_text(dd, "copy");
+            let active = txt != "copy" && !txt.starts_with("none");
+            for w in [
+                bd.upcast_ref::<gtk::Widget>(), be.upcast_ref::<gtk::Widget>(),
+                cd.upcast_ref::<gtk::Widget>(), ce.upcast_ref::<gtk::Widget>(),
+                sd.upcast_ref::<gtk::Widget>(), se.upcast_ref::<gtk::Widget>(),
+                vd.upcast_ref::<gtk::Widget>(), ve.upcast_ref::<gtk::Widget>(),
+                lc.upcast_ref::<gtk::Widget>(),
+            ] {
+                w.set_sensitive(active);
+            }
+        });
+    }
+
+    let audio_warn_lbl = Label::builder()
+        .wrap(true)
+        .xalign(0.0)
+        .visible(false)
+        .build();
+    audio_warn_lbl.add_css_class("warning");
+
+    audio_box.append(&Label::new(Some(if is_arabic_system() { "ترميز الصوت (-c:a):" } else { "Audio Codec (-c:a):" })));
     audio_box.append(&audio_row);
-    audio_box.append(&Label::new(Some((if is_arabic_system() { "معدل البت (-b:a):" } else { "Audio Bitrate (-b:a):" }))));
+    audio_box.append(&audio_warn_lbl);
+    audio_box.append(&Label::new(Some(if is_arabic_system() { "معدل البت (-b:a):" } else { "Audio Bitrate (-b:a):" })));
+    audio_box.append(&a_bitrate_dd);
     audio_box.append(&a_bitrate_entry);
-    audio_box.append(&Label::new(Some((if is_arabic_system() { "تردد العينات (-ar):" } else { "Sample Rate (-ar):" }))));
-    audio_box.append(&sample_rate_entry);
-    audio_box.append(&Label::new(Some((if is_arabic_system() { "عدد القنوات (-ac):" } else { "Audio Channels (-ac):" }))));
+    audio_box.append(&Label::new(Some(if is_arabic_system() { "قنوات الصوت (-ac):" } else { "Audio Channels (-ac):" })));
+    audio_box.append(&channels_dd);
     audio_box.append(&channels_entry);
+    audio_box.append(&Label::new(Some(if is_arabic_system() { "تردد العينات (-ar):" } else { "Sample Rate (-ar):" })));
+    audio_box.append(&sample_rate_dd);
+    audio_box.append(&sample_rate_entry);
+    audio_box.append(&Label::new(Some(if is_arabic_system() { "مستوى الصوت (Volume dB):" } else { "Audio Volume (dB):" })));
+    audio_box.append(&volume_dd);
+    audio_box.append(&volume_custom_entry);
+    audio_box.append(&loudnorm_chk);
     view_stack.add_titled_with_icon(&wrap_in_scroll(&audio_box), Some("audio"), (if is_arabic_system() { "الصوت" } else { "Audio" }), "audio-x-generic-symbolic");
 
     let late_refresh: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
@@ -2468,9 +2794,15 @@ fn build_ui(app: &adw::Application) {
         let pre_dd = preset_dropdown.clone();
         let ev_en = extra_v_args.clone();
         let a_dd = audio_dropdown.clone();
+        let ab_dd = a_bitrate_dd.clone();
         let ab_en = a_bitrate_entry.clone();
+        let ar_dd = sample_rate_dd.clone();
         let ar_en = sample_rate_entry.clone();
+        let ac_dd = channels_dd.clone();
         let ac_en = channels_entry.clone();
+        let vol_dd = volume_dd.clone();
+        let vol_en = volume_custom_entry.clone();
+        let ln_chk = loudnorm_chk.clone();
         let vf_en = vf_chain_entry.clone();
         let af_en = af_chain_entry.clone();
         let eg_en = extra_global_args.clone(); let ch_d = chroma_dd.clone(); let (px_d, tcs_d, s_en, s_md, s_sz, s_cl, s_out, s_shd, s_fnt, s_bld, s_itl, s_dl, s_lg) = (pix_dd.clone(), track_checks.clone(), sub_en.clone(), sub_mode.clone(), sub_size.clone(), sub_col.clone(), sub_outline_dd.clone(), sub_shadow_dd.clone(), sub_font_val.clone(), sub_bold_chk.clone(), sub_italic_chk.clone(), sub_delay.clone(), sub_lang.clone());
@@ -2746,24 +3078,91 @@ fn build_ui(app: &adw::Application) {
                 }
             }
 
-            let ac = get_dropdown_text(&a_dd, "copy");
+            let ac_full = get_dropdown_text(&a_dd, "copy"); let ac = ac_full.split(" (").next().unwrap_or(&ac_full).trim().to_string();
             if ac.starts_with("none") {
                 args.push("-an".to_string());
             } else {
                 let is_opus = ac == "opus" || ac == "libopus";
-                let final_ac = if ac == "opus" { "libopus".to_string() } else { ac };
+                let is_copy = ac == "copy";
+                let final_ac = if ac == "opus" { "libopus".to_string() } else { ac.clone() };
                 args.extend(["-c:a".to_string(), final_ac]);
-                for (flag, entry) in [("-b:a", &ab_en), ("-ar", &ar_en), ("-ac", &ac_en)] {
-                    let val = entry.text().trim().to_string();
-                    if !val.is_empty() {
-                        args.extend([flag.to_string(), val.clone()]);
-                        if flag == "-ac" && is_opus {
-                            if let Ok(ch) = val.parse::<u32>() {
-                                if ch > 2 {
-                                    args.extend(["-mapping_family".to_string(), "1".to_string()]);
+                if !is_copy {
+                    let br_val = match ab_dd.selected() {
+                        1 => Some("96k".to_string()),
+                        2 => Some("128k".to_string()),
+                        3 => Some("160k".to_string()),
+                        4 => Some("192k".to_string()),
+                        5 => Some("256k".to_string()),
+                        6 => Some("320k".to_string()),
+                        7 => Some("512k".to_string()),
+                        8 => Some("640k".to_string()),
+                        9 => Some("648k".to_string()),
+                        10 => Some("768k".to_string()),
+                        11 => {
+                            let raw = ab_en.text().trim().to_string();
+                            if raw.is_empty() {
+                                None
+                            } else if raw.chars().all(|c| c.is_ascii_digit()) {
+                                Some(format!("{}k", raw))
+                            } else {
+                                Some(raw)
+                            }
+                        }
+                        _ => None,
+                    };
+                    if let Some(bv) = br_val {
+                        args.extend(["-b:a".to_string(), bv]);
+                    }
+
+                    let sr_val = match ar_dd.selected() {
+                        1 => Some("32000".to_string()),
+                        2 => Some("44100".to_string()),
+                        3 => Some("48000".to_string()),
+                        4 => Some("96000".to_string()),
+                        5 => Some("192000".to_string()),
+                        6 => {
+                            let raw = ar_en.text().trim().trim_end_matches(|c: char| c.is_ascii_alphabetic() || c.is_whitespace()).to_string();
+                            if raw.is_empty() { None } else { Some(raw) }
+                        }
+                        _ => None,
+                    };
+                    if let Some(sv) = sr_val {
+                        args.extend(["-ar".to_string(), sv]);
+                    }
+
+                    match ac_dd.selected() {
+                        1 => {
+                            args.extend(["-ac".to_string(), "1".to_string()]);
+                        }
+                        2 => {
+                            args.extend(["-ac".to_string(), "2".to_string()]);
+                        }
+                        3 => {
+                            args.extend(["-channel_layout".to_string(), "2.1".to_string()]);
+                            if is_opus { args.extend(["-mapping_family".to_string(), "1".to_string()]); }
+                        }
+                        4 => {
+                            args.extend(["-ac".to_string(), "6".to_string()]);
+                            if is_opus { args.extend(["-mapping_family".to_string(), "1".to_string()]); }
+                        }
+                        5 => {
+                            args.extend(["-ac".to_string(), "8".to_string()]);
+                            if is_opus { args.extend(["-mapping_family".to_string(), "1".to_string()]); }
+                        }
+                        6 => {
+                            let val = ac_en.text().trim().to_string();
+                            if !val.is_empty() {
+                                args.extend(["-ac".to_string(), val.clone()]);
+                                if is_opus {
+                                    if let Ok(ch) = val.parse::<u32>() {
+                                        if ch > 2 {
+                                            args.extend(["-mapping_family".to_string(), "1".to_string()]);
+                                        }
+                                    }
                                 }
                             }
                         }
+                        _ => {}
                     }
                 }
             }
@@ -2832,7 +3231,40 @@ fn build_ui(app: &adw::Application) {
                 merged_vfs.push(va_fmt.to_string());
             }
             if !merged_vfs.is_empty() { args.extend(["-vf".into(), merged_vfs.join(",")]); }
-            if !af_en.text().trim().is_empty() { args.extend(["-af".into(), af_en.text().trim().to_string()]); }
+            let mut afs: Vec<String> = Vec::new();
+            if !ac.starts_with("none") && ac != "copy" {
+                let vol_filter = match vol_dd.selected() {
+                    1 => Some("volume=-6dB".to_string()),
+                    2 => Some("volume=-3dB".to_string()),
+                    3 => Some("volume=3dB".to_string()),
+                    4 => Some("volume=6dB".to_string()),
+                    5 => Some("volume=10dB".to_string()),
+                    6 => Some("volume=12dB".to_string()),
+                    7 => {
+                        let raw = vol_en.text().trim().to_string();
+                        if raw.is_empty() {
+                            None
+                        } else if raw.to_lowercase().ends_with("db") {
+                            Some(format!("volume={}", raw))
+                        } else {
+                            Some(format!("volume={}dB", raw))
+                        }
+                    }
+                    _ => None,
+                };
+                if let Some(vf) = vol_filter {
+                    afs.push(vf);
+                }
+                if ln_chk.is_active() {
+                    afs.push("loudnorm".to_string());
+                }
+            }
+            if !af_en.text().trim().is_empty() {
+                afs.push(af_en.text().trim().to_string());
+            }
+            if !afs.is_empty() {
+                args.extend(["-af".into(), afs.join(",")]);
+            }
             let ext_c = get_dropdown_text(&fmt_dd, "mp4").to_lowercase(); let is_mp4 = ext_c == "mp4" || ext_c == "mov";
             if !["mp3","m4a","flac","wav","opus","ogg"].contains(&ext_c.as_str()) {
                 let cbs = tcs_d.borrow();
@@ -3386,7 +3818,91 @@ fn build_ui(app: &adw::Application) {
         let rp_i = refresh_preview.clone();
         sub_italic_chk.connect_toggled(move |_| rp_i());
     }
-    for dd in [&format_dropdown, &preset_dropdown, &audio_dropdown, &pix_dd, &chroma_dd, &sub_mode, &sub_size, &sub_col, &sub_outline_dd, &sub_shadow_dd] {
+    {
+        let rp_ln = refresh_preview.clone();
+        loudnorm_chk.connect_toggled(move |_| rp_ln());
+    }
+    {
+        let tested_audio_encs = Rc::new(RefCell::new(std::collections::HashMap::new()));
+        let refresh_audio_warn: Rc<dyn Fn()> = {
+            let fmt_d = format_dropdown.clone();
+            let aud_d = audio_dropdown.clone();
+            let br_d = a_bitrate_dd.clone();
+            let warn_l = audio_warn_lbl.clone();
+            let cache = tested_audio_encs.clone();
+            Rc::new(move || {
+                let is_ar = is_arabic_system();
+                let fmt = get_dropdown_text(&fmt_d, "mp4");
+                let codec_full = get_dropdown_text(&aud_d, "copy");
+                let br_idx = br_d.selected();
+                if let Some(msg) = check_audio_compat_msg(&fmt, &codec_full, br_idx, is_ar) {
+                    warn_l.set_text(&msg);
+                    warn_l.set_visible(true);
+                    return;
+                }
+                let raw_c = codec_full.split(" (").next().unwrap_or(&codec_full).trim().to_string();
+                let c_test = if raw_c == "opus" { "libopus".to_string() } else { raw_c };
+                if c_test.is_empty() || c_test == "copy" || c_test.starts_with("none") {
+                    warn_l.set_visible(false);
+                    return;
+                }
+                if let Some(&ok) = cache.borrow().get(&c_test) {
+                    if ok {
+                        warn_l.set_visible(false);
+                    } else {
+                        warn_l.set_text(if is_ar {
+                            "⚠️ تنبيه العتاد/النظام: هذا الترميز غير مدعوم على عتاد أو نسخة FFmpeg الحالية — يُنصح باختيار aac أو libopus أو flac."
+                        } else {
+                            "⚠️ Hardware/System Warning: This encoder is not supported on your current hardware/FFmpeg build — try aac, libopus, or flac."
+                        });
+                        warn_l.set_visible(true);
+                    }
+                    return;
+                }
+                warn_l.set_visible(false);
+                let c_bg = c_test.clone();
+                let (tx, rx) = std::sync::mpsc::channel();
+                std::thread::spawn(move || {
+                    let ok = new_std_cmd("ffmpeg")
+                        .args(["-hide_banner", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "0.05", "-c:a", &c_bg, "-f", "null", "-"])
+                        .output()
+                        .map(|o| o.status.success())
+                        .unwrap_or(false);
+                    let _ = tx.send((c_bg, ok));
+                });
+                let aud_d2 = aud_d.clone();
+                let warn_l2 = warn_l.clone();
+                let cache2 = cache.clone();
+                glib::timeout_add_local(std::time::Duration::from_millis(25), move || {
+                    match rx.try_recv() {
+                        Ok((c_done, ok)) => {
+                            cache2.borrow_mut().insert(c_done.clone(), ok);
+                            let cur_full = get_dropdown_text(&aud_d2, "copy");
+                            let cur_raw = cur_full.split(" (").next().unwrap_or(&cur_full).trim();
+                            let cur_c = if cur_raw == "opus" { "libopus" } else { cur_raw };
+                            if cur_c == c_done && !ok {
+                                warn_l2.set_text(if is_arabic_system() {
+                                    "⚠️ تنبيه العتاد/النظام: هذا الترميز غير مدعوم على عتاد أو نسخة FFmpeg الحالية — يُنصح باختيار aac أو libopus أو flac."
+                                } else {
+                                    "⚠️ Hardware/System Warning: This encoder is not supported on your current hardware/FFmpeg build — try aac, libopus, or flac."
+                                });
+                                warn_l2.set_visible(true);
+                            }
+                            glib::ControlFlow::Break
+                        }
+                        Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                        Err(_) => glib::ControlFlow::Break,
+                    }
+                });
+            })
+        };
+        for d in [&format_dropdown, &audio_dropdown, &a_bitrate_dd] {
+            let rw = refresh_audio_warn.clone();
+            d.connect_selected_notify(move |_| rw());
+        }
+        refresh_audio_warn();
+    }
+    for dd in [&format_dropdown, &preset_dropdown, &audio_dropdown, &a_bitrate_dd, &channels_dd, &sample_rate_dd, &volume_dd, &pix_dd, &chroma_dd, &sub_mode, &sub_size, &sub_col, &sub_outline_dd, &sub_shadow_dd] {
         let rp = refresh_preview.clone();
         dd.connect_selected_notify(move |_| rp());
     }
@@ -3401,6 +3917,7 @@ fn build_ui(app: &adw::Application) {
         &a_bitrate_entry,
         &sample_rate_entry,
         &channels_entry,
+        &volume_custom_entry,
         &vf_chain_entry,
         &af_chain_entry,
         &extra_global_args, &sub_en, &sub_delay, &sub_lang,

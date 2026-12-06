@@ -824,6 +824,7 @@ fn main() -> glib::ExitCode {
         }
         let svg_bytes = include_bytes!("../assets/ffmpeg-studio.svg");
         let _ = std::fs::write(apps_dir.join("io.github.Alsawagh8.FfmpegStudio.svg"), svg_bytes);
+        if let Some(d) = gdk::Display::default() { gtk::IconTheme::for_display(&d).add_search_path(&glib::user_data_dir().join("icons")); }
     }
     let app = adw::Application::builder().application_id(APP_ID).build();
     app.connect_activate(build_ui);
@@ -1017,7 +1018,6 @@ fn make_modern_factory() -> gtk::SignalListItemFactory {
     factory.connect_setup(|_, list_item| {
         let item = list_item.downcast_ref::<gtk::ListItem>().unwrap();
         let vbox = Box::new(Orientation::Vertical, 2);
-        vbox.set_width_request(360);
         vbox.set_margin_top(6);
         vbox.set_margin_bottom(6);
         vbox.set_margin_start(10);
@@ -1317,6 +1317,9 @@ fn build_ui(app: &adw::Application) {
             font-size: 12.5px;
             font-weight: 600;
             opacity: 1.0;
+        }
+        popover > contents {
+            min-width: 340px;
         }
         popover.menu listview > row, popover listview > row {
             border-radius: 8px;
@@ -4378,6 +4381,7 @@ fn build_ui(app: &adw::Application) {
     bp.add_setter(&bottom_switcher, "reveal", Some(&true.to_value()));
     bp.add_setter(&action_bar, "orientation", Some(&Orientation::Vertical.to_value()));
     bp.add_setter(&buttons_row, "halign", Some(&gtk::Align::Center.to_value()));
+    bp.add_setter(&buttons_row, "spacing", Some(&4i32.to_value()));
     bp.add_setter(&status_label, "halign", Some(&gtk::Align::Center.to_value()));
     window.add_breakpoint(bp);
 

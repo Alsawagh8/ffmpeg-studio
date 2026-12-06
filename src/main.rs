@@ -1018,6 +1018,7 @@ fn make_modern_factory() -> gtk::SignalListItemFactory {
     factory.connect_setup(|_, list_item| {
         let item = list_item.downcast_ref::<gtk::ListItem>().unwrap();
         let vbox = Box::new(Orientation::Vertical, 2);
+        vbox.set_width_request(340);
         vbox.set_margin_top(6);
         vbox.set_margin_bottom(6);
         vbox.set_margin_start(10);
@@ -1064,6 +1065,28 @@ fn make_modern_factory() -> gtk::SignalListItemFactory {
     factory
 }
 
+fn make_compact_button_factory() -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(|_, list_item| {
+        let item = list_item.downcast_ref::<gtk::ListItem>().unwrap();
+        let lbl = Label::new(None);
+        lbl.set_halign(gtk::Align::Start);
+        lbl.set_hexpand(true);
+        lbl.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        item.set_child(Some(&lbl));
+    });
+    factory.connect_bind(|_, list_item| {
+        let item = list_item.downcast_ref::<gtk::ListItem>().unwrap();
+        let lbl = item.child().and_downcast::<Label>().unwrap();
+        if let Some(obj) = item.item().and_downcast::<StringObject>() {
+            let text = obj.string();
+            let short = text.split(" (").next().unwrap_or(&text).split(" -> ").next().unwrap_or(&text).trim();
+            lbl.set_text(short);
+        }
+    });
+    factory
+}
+
 fn make_dropdown(items: &[String], searchable: bool) -> DropDown {
     let refs: Vec<&str> = items.iter().map(|s| s.as_str()).collect();
     let list = StringList::new(&refs);
@@ -1073,6 +1096,7 @@ fn make_dropdown(items: &[String], searchable: bool) -> DropDown {
         "string",
     );
     let dd = DropDown::new(Some(list), Some(expr));
+    dd.set_factory(Some(&make_compact_button_factory()));
     dd.set_list_factory(Some(&make_modern_factory()));
     dd.set_enable_search(searchable);
     if searchable {
@@ -1319,7 +1343,19 @@ fn build_ui(app: &adw::Application) {
             opacity: 1.0;
         }
         popover > contents {
-            min-width: 340px;
+            min-width: 280px;
+        }
+        viewswitcherbar button {
+            min-width: 0px;
+            padding-left: 2px;
+            padding-right: 2px;
+        }
+        viewswitcherbar button label {
+            font-size: 10px;
+        }
+        button {
+            padding-left: 7px;
+            padding-right: 7px;
         }
         popover.menu listview > row, popover listview > row {
             border-radius: 8px;
@@ -1576,6 +1612,12 @@ fn build_ui(app: &adw::Application) {
     // --- Tab 1: File & Format ---
     let general_box = make_tab_box();
     let select_btn = make_icon_btn("document-open-symbolic", if is_arabic_system() { "اختر ملف المصدر (أو اسحب الملف وأفلته هنا)" } else { "Select Source File (or Drag & Drop here)" });
+    if let Some(hb) = select_btn.child().and_downcast::<Box>() {
+        if let Some(lbl) = hb.last_child().and_downcast::<Label>() {
+            lbl.set_wrap(true);
+            lbl.set_justify(gtk::Justification::Center);
+        }
+    }
     let file_label = Label::new(Some((if is_arabic_system() { "لم يتم اختيار ملف" } else { "No file selected" })));
     file_label.set_wrap(true);
 
@@ -2723,7 +2765,7 @@ fn build_ui(app: &adw::Application) {
         gtk::style_context_add_provider_for_display(&display, &pb_css, gtk::STYLE_PROVIDER_PRIORITY_USER);
     }
 
-    let buttons_row = Box::builder().orientation(Orientation::Horizontal).spacing(10).halign(gtk::Align::Center).build();
+    let buttons_row = Box::builder().orientation(Orientation::Horizontal).spacing(5).halign(gtk::Align::Center).build();
     let build_cmd_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("view-refresh-symbolic").label(if is_arabic_system() { "تحديث الأمر من الحقول" } else { "Refresh Command" }).build()).build();
     let convert_btn = make_icon_btn("media-playback-start-symbolic", if is_arabic_system() { "بدء التحويل" } else { "Start Encoding" });
     convert_btn.add_css_class("suggested-action");
@@ -4381,7 +4423,6 @@ fn build_ui(app: &adw::Application) {
     bp.add_setter(&bottom_switcher, "reveal", Some(&true.to_value()));
     bp.add_setter(&action_bar, "orientation", Some(&Orientation::Vertical.to_value()));
     bp.add_setter(&buttons_row, "halign", Some(&gtk::Align::Center.to_value()));
-    bp.add_setter(&buttons_row, "spacing", Some(&4i32.to_value()));
     bp.add_setter(&status_label, "halign", Some(&gtk::Align::Center.to_value()));
     window.add_breakpoint(bp);
 

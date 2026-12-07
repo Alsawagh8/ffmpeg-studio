@@ -65,6 +65,172 @@ fn is_arabic_system() -> bool {
 }
 
 
+fn detect_best_discrete_vaapi_device() -> String {
+    static DEV: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    DEV.get_or_init(|| {
+        if let Ok(entries) = std::fs::read_dir("/sys/class/drm") {
+            let mut names: Vec<String> = entries.flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| n.starts_with("renderD")).collect();
+            names.sort();
+            let mut fallback: Option<String> = None;
+            for n in names {
+                let v_path = format!("/sys/class/drm/{}/device/vendor", n);
+                let vendor = std::fs::read_to_string(&v_path).unwrap_or_default().trim().to_lowercase();
+                let dev_node = format!("/dev/dri/{}", n);
+                if vendor == "0x1002" || vendor == "0x10de" {
+                    return dev_node;
+                }
+                if fallback.is_none() {
+                    fallback = Some(dev_node);
+                }
+            }
+            if let Some(fb) = fallback { return fb; }
+        }
+        "/dev/dri/renderD128".to_string()
+    }).clone()
+}
+
+fn can_hw_decode_source(input: &str) -> bool {
+    static CODEC_CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, String>>> = std::sync::OnceLock::new();
+    let cache = CODEC_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    let in_codec = if let Some(c) = cache.lock().ok().and_then(|g| g.get(input).cloned()) {
+        c
+    } else {
+        let c = new_std_cmd("ffprobe")
+            .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "default=noprint_wrappers=1:nokey=1", input])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_lowercase())
+            .unwrap_or_default();
+        if let Ok(mut g) = cache.lock() { g.insert(input.to_string(), c.clone()); }
+        c
+    };
+    matches!(in_codec.as_str(), "h264" | "hevc" | "av1" | "vp9" | "vp8" | "mpeg2video" | "vc1")
+}
+
+fn detect_system_ram_gb() -> u64 {
+    static RAM_GB: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *RAM_GB.get_or_init(|| {
+        if cfg!(target_os = "linux") {
+            if let Ok(meminfo) = std::fs::read_to_string("/proc/meminfo") {
+                for line in meminfo.lines() {
+                    if let Some(rest) = line.strip_prefix("MemTotal:") {
+                        let kb: u64 = rest.split_whitespace().next().and_then(|v| v.parse().ok()).unwrap_or(0);
+                        if kb > 0 {
+                            return ((kb + 524_288) / 1_048_576).max(1);
+                        }
+                    }
+                }
+            }
+        } else if cfg!(target_os = "windows") {
+            if let Ok(out) = new_std_cmd("powershell")
+                .args(["-NoProfile", "-Command", "[math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)"])
+                .output()
+            {
+                if let Ok(gb) = String::from_utf8_lossy(&out.stdout).trim().parse::<u64>() {
+                    if gb > 0 { return gb; }
+                }
+            }
+        } else if cfg!(target_os = "macos") {
+            if let Ok(out) = new_std_cmd("sysctl").args(["-n", "hw.memsize"]).output() {
+                if let Ok(bytes) = String::from_utf8_lossy(&out.stdout).trim().parse::<u64>() {
+                    if bytes > 0 { return (bytes / 1_073_741_824).max(1); }
+                }
+            }
+        }
+        16
+    })
+}
+
+fn cleanup_ffstudio_temp_files() {
+    if let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) {
+        for entry in entries.flatten() {
+            if let Some(name) = entry.file_name().to_str() {
+                if name.starts_with("ffstudio_preview_")
+                    || name.starts_with("ffstudio_m2v_")
+                    || name.starts_with("ffstudio_chroma_")
+                {
+                    let _ = std::fs::remove_file(entry.path());
+                }
+            }
+        }
+    }
+}
+
+fn detect_cpu_assist_hwaccel_args(input: &str, has_qsv: bool) -> Vec<String> {
+    static CODEC_CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, (String, bool)>>> = std::sync::OnceLock::new();
+    let cache = CODEC_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    let (in_codec, is_10bit) = if let Some(v) = cache.lock().ok().and_then(|g| g.get(input).cloned()) {
+        v
+    } else {
+        let out = new_std_cmd("ffprobe")
+            .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,pix_fmt", "-of", "default=noprint_wrappers=1:nokey=1", input])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).to_lowercase())
+            .unwrap_or_default();
+        let mut lines = out.lines().map(|l| l.trim().to_string());
+        let c = lines.next().unwrap_or_default();
+        let pf = lines.next().unwrap_or_default();
+        let ten = pf.contains("10le") || pf.contains("10be") || pf.contains("p010") || pf.contains("y210") || pf.contains("p210") || pf.contains("p410") || pf.contains("12le") || pf.contains("12be");
+        if let Ok(mut g) = cache.lock() { g.insert(input.to_string(), (c.clone(), ten)); }
+        (c, ten)
+    };
+    if !matches!(in_codec.as_str(), "h264" | "hevc" | "av1" | "vp9" | "vp8" | "mpeg2video" | "vc1") {
+        return Vec::new();
+    }
+    let out_fmt = if is_10bit { "p010le" } else { "nv12" };
+    if cfg!(target_os = "linux") {
+        let mut intel_dev: Option<String> = None;
+        let mut amd_dev: Option<String> = None;
+        if let Ok(entries) = std::fs::read_dir("/sys/class/drm") {
+            let mut names: Vec<String> = entries.flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| n.starts_with("renderD")).collect();
+            names.sort();
+            for n in names {
+                let v_path = format!("/sys/class/drm/{}/device/vendor", n);
+                let vendor = std::fs::read_to_string(&v_path).unwrap_or_default().trim().to_lowercase();
+                let dev_node = format!("/dev/dri/{}", n);
+                if vendor == "0x8086" && intel_dev.is_none() { intel_dev = Some(dev_node); }
+                else if vendor == "0x1002" && amd_dev.is_none() { amd_dev = Some(dev_node); }
+            }
+        }
+        if let Some(dev) = intel_dev {
+            if has_qsv {
+                return vec![
+                    "-init_hw_device".into(), format!("vaapi=va:{}", dev),
+                    "-init_hw_device".into(), "qsv=hw@va".into(),
+                    "-hwaccel".into(), "qsv".into(),
+                    "-hwaccel_output_format".into(), out_fmt.into(),
+                ];
+            }
+            return vec![
+                "-vaapi_device".into(), dev,
+                "-hwaccel".into(), "vaapi".into(),
+                "-hwaccel_output_format".into(), out_fmt.into(),
+            ];
+        }
+        if let Some(dev) = amd_dev {
+            return vec![
+                "-vaapi_device".into(), dev,
+                "-hwaccel".into(), "vaapi".into(),
+                "-hwaccel_output_format".into(), out_fmt.into(),
+            ];
+        }
+        return vec!["-hwaccel".into(), "auto".into()];
+    }
+    if cfg!(target_os = "windows") {
+        if has_qsv {
+            return vec![
+                "-init_hw_device".into(), "qsv=hw".into(),
+                "-hwaccel".into(), "qsv".into(),
+                "-hwaccel_output_format".into(), out_fmt.into(),
+            ];
+        }
+        return vec!["-hwaccel".into(), "auto".into()];
+    }
+    if cfg!(target_os = "macos") {
+        return vec!["-hwaccel".into(), "videotoolbox".into()];
+    }
+    Vec::new()
+}
+
 fn is_known_hw_encoder(name: &str) -> bool {
     name.ends_with("_nvenc")
         || name.ends_with("_amf")
@@ -267,6 +433,65 @@ fn probe_duration_sec(path: &str) -> f64 {
 }
 
 fn is_source_10bit(path: &str) -> bool {
+    static C: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, bool>>> = std::sync::OnceLock::new();
+    let m = C.get_or_init(|| Default::default());
+    if let Ok(g) = m.lock() { if let Some(&v) = g.get(path) { return v; } }
+    let v = is_source_10bit_uncached(path);
+    if let Ok(mut g) = m.lock() { g.insert(path.to_string(), v); }
+    v
+}
+fn probe_audio_tracks(path: &str, _is_ar: bool) -> Vec<String> {
+    let mut res = Vec::new();
+    let Ok(o) = new_std_cmd("ffprobe").args(["-v","error","-select_streams","a","-show_entries","stream=index,codec_name,channels,sample_rate:stream_tags=language,title,handler_name","-of","default=noprint_wrappers=1",path]).output() else { return res; };
+    let mut rows: Vec<std::collections::HashMap<String, String>> = Vec::new();
+    let mut cur = std::collections::HashMap::new();
+    for l in String::from_utf8_lossy(&o.stdout).lines() {
+        if let Some((k, v)) = l.split_once('=') {
+            if k == "index" {
+                if !cur.is_empty() { rows.push(cur.clone()); cur.clear(); }
+            }
+            cur.insert(k.to_string(), v.trim().to_string());
+        }
+    }
+    if !cur.is_empty() { rows.push(cur); }
+    let lang_name = |code: &str| -> String {
+        match code.to_lowercase().as_str() {
+            "ara" | "ar" => "العربية (ara)".into(),
+            "eng" | "en" => "English (eng)".into(),
+            "fre" | "fra" | "fr" => "Français (fre)".into(),
+            "spa" | "es" => "Español (spa)".into(),
+            "ger" | "deu" | "de" => "Deutsch (ger)".into(),
+            "ita" | "it" => "Italiano (ita)".into(),
+            "rus" | "ru" => "Русский (rus)".into(),
+            "jpn" | "ja" => "日本語 (jpn)".into(),
+            "kor" | "ko" => "한국어 (kor)".into(),
+            "tur" | "tr" => "Türkçe (tur)".into(),
+            "hin" | "hi" => "हिन्दी (hin)".into(),
+            "" | "und" => String::new(),
+            other => other.to_uppercase(),
+        }
+    };
+    for (i, r) in rows.iter().enumerate() {
+        let cd = r.get("codec_name").map(|s| s.to_uppercase()).unwrap_or_default();
+        let ch = r.get("channels").cloned().unwrap_or_default();
+        let sr = r.get("sample_rate").cloned().unwrap_or_default();
+        let lg = lang_name(r.get("TAG:language").map(|s| s.as_str()).unwrap_or(""));
+        let ti = r.get("TAG:title").cloned().unwrap_or_default();
+        let hn = r.get("TAG:handler_name").cloned().unwrap_or_default();
+        let best_title = if !ti.is_empty() { ti } else if !hn.is_empty() && !hn.eq_ignore_ascii_case("SoundHandler") { hn } else { String::new() };
+        let ch_lbl = match ch.as_str() { "1" => "Mono".into(), "2" => "Stereo".into(), "6" => "5.1".into(), "8" => "7.1".into(), "" => String::new(), x => format!("{}ch", x) };
+        let atmos = if best_title.to_lowercase().contains("atmos") || cd == "TRUEHD" { " [Dolby Atmos]" } else { "" };
+        let name_part = match (!best_title.is_empty(), !lg.is_empty()) {
+            (true, true) => format!("{} — {}", best_title, lg),
+            (true, false) => best_title,
+            (false, true) => lg,
+            (false, false) => format!("Audio #{}", i + 1),
+        };
+        res.push(format!("{}. {} [{} • {} • {}Hz]{}", i + 1, name_part, cd, ch_lbl, sr, atmos));
+    }
+    res
+}
+fn is_source_10bit_uncached(path: &str) -> bool {
     if let Ok(out) = new_std_cmd("ffprobe")
         .args([
             "-v", "error", "-select_streams", "v:0",
@@ -826,6 +1051,7 @@ fn main() -> glib::ExitCode {
         let _ = std::fs::write(apps_dir.join("io.github.Alsawagh8.FfmpegStudio.svg"), svg_bytes);
         if let Some(d) = gdk::Display::default() { gtk::IconTheme::for_display(&d).add_search_path(&glib::user_data_dir().join("icons")); }
     }
+    cleanup_ffstudio_temp_files();
     let app = adw::Application::builder().application_id(APP_ID).build();
     app.connect_activate(build_ui);
     app.run()
@@ -1373,6 +1599,8 @@ fn build_ui(app: &adw::Application) {
     gtk::Widget::set_default_direction(if is_ar { gtk::TextDirection::Rtl } else { gtk::TextDirection::Ltr });
     let caps = FfmpegCapabilities::detect();
     let selected_file: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+    let selected_files: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
+    let batch_queue: Rc<RefCell<std::collections::VecDeque<(usize, usize, String)>>> = Rc::new(RefCell::new(std::collections::VecDeque::new()));
     let running_child: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
 
     let view_stack = adw::ViewStack::new();
@@ -1426,6 +1654,7 @@ fn build_ui(app: &adw::Application) {
                         background-color: #18181f;
                         border: 1px solid rgba(255, 255, 255, 0.14);
                     }
+                    button.destructive-action { background-color: #c01c28; color: #ffffff; border: 1px solid #ff7b63; box-shadow: 0 0 8px rgba(255, 80, 80, 0.55); }
                     entry, dropdown > button, button:not(.flat):not(.suggested-action):not(.destructive-action) {
                         background-color: #141419;
                         border: 1px solid rgba(255, 255, 255, 0.11);
@@ -1469,7 +1698,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.5.7")
+        .title("FFmpeg Studio v0.5.8")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -1517,7 +1746,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.5.7")
+                .version("0.5.8")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .website("https://github.com/Alsawagh8/ffmpeg-studio")
@@ -1630,8 +1859,17 @@ fn build_ui(app: &adw::Application) {
     format_row.append(&format_help_btn);
 
     let output_name_entry = Entry::builder()
-        .placeholder_text((if is_arabic_system() { "اسم الملف الناتج (اتركه فارغاً ليصبح الاسم(1).ext تلقائياً)" } else { "Output file path (leave empty for auto Name(1).ext)" }))
+        .placeholder_text((if is_arabic_system() { "اختر مجلد الحفظ أو اتركه فارغاً للحفظ بجانب المصدر" } else { "Choose output folder or leave empty for auto Name(1).ext" }))
+        .hexpand(true)
+        .width_chars(12)
         .build();
+    let out_pick_dir_btn = make_icon_btn("folder-open-symbolic", if is_arabic_system() { "اختر مجلد" } else { "Choose Folder" });
+    let out_clear_btn = Button::from_icon_name("edit-clear-symbolic");
+    out_clear_btn.set_tooltip_text(Some(if is_arabic_system() { "مسح المسار المخصص" } else { "Clear custom output path" }));
+    let out_row = Box::builder().orientation(Orientation::Horizontal).spacing(6).build();
+    out_row.append(&output_name_entry);
+    out_row.append(&out_pick_dir_btn);
+    out_row.append(&out_clear_btn);
 
     let dir_rt = if is_arabic_system() { gtk::TextDirection::Rtl } else { gtk::TextDirection::Ltr };
     let media_info_label = Label::new(Some((if is_arabic_system() { "معلومات الملف ستظهر هنا..." } else { "Media information will appear here..." })));
@@ -1666,7 +1904,7 @@ fn build_ui(app: &adw::Application) {
     general_box.append(&Label::new(Some((if is_arabic_system() { "صيغة الإخراج (Format):" } else { "Output Format:" }))));
     general_box.append(&format_row);
     general_box.append(&Label::new(Some((if is_arabic_system() { "مسار الحفظ المخصص:" } else { "Custom Output Path:" }))));
-    general_box.append(&output_name_entry);
+    general_box.append(&out_row);
     general_box.append(&Label::new(Some((if is_arabic_system() { "تفاصيل الملف (ffprobe):" } else { "Media Details (ffprobe):" }))));
     let split_area = Box::builder()
         .orientation(Orientation::Horizontal)
@@ -2068,13 +2306,44 @@ fn build_ui(app: &adw::Application) {
     audio_box.append(&Label::new(Some(if is_arabic_system() { "مستوى الصوت (Volume dB):" } else { "Audio Volume (dB):" })));
     audio_box.append(&volume_dd);
     audio_box.append(&volume_custom_entry);
+    let audio_select_chk = gtk::CheckButton::with_label(if is_arabic_system() { "تحديد مسارات الصوت يدوياً (عند تعدد الأصوات / Dolby Atmos)" } else { "Select Audio Tracks Manually (Multi-Audio / Dolby Atmos)" });
+    audio_select_chk.set_active(false);
+    audio_select_chk.set_sensitive(false);
+    let audio_tracks_box = Box::builder().orientation(Orientation::Vertical).spacing(4).margin_start(12).visible(false).build();
+    let audio_track_checks: Rc<RefCell<Vec<gtk::CheckButton>>> = Rc::new(RefCell::new(Vec::new()));
+    let suppress_track_refresh = Rc::new(std::cell::Cell::new(false));
+    let late_refresh: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
+    {
+        let (atb, atcs, sel_f, lr, sup) = (audio_tracks_box.clone(), audio_track_checks.clone(), selected_file.clone(), late_refresh.clone(), suppress_track_refresh.clone());
+        audio_select_chk.connect_toggled(move |c| {
+            let show = c.is_active();
+            if show {
+                while let Some(ch) = atb.first_child() { atb.remove(&ch); }
+                atcs.borrow_mut().clear();
+                if let Some(ref path) = *sel_f.borrow() {
+                    let list = probe_audio_tracks(path, is_arabic_system());
+                    for (i, atr) in list.iter().enumerate() {
+                        let cb = gtk::CheckButton::with_label(atr);
+                        cb.set_active(i == 0);
+                        let (lr2, s2) = (lr.clone(), sup.clone());
+                        cb.connect_toggled(move |_| { if !s2.get() { if let Some(ref f) = *lr2.borrow() { f(); } } });
+                        atb.append(&cb);
+                        atcs.borrow_mut().push(cb);
+                    }
+                }
+            }
+            atb.set_visible(show);
+            if let Some(ref f) = *lr.borrow() { f(); }
+        });
+    }
     audio_box.append(&loudnorm_chk);
+    audio_box.append(&audio_select_chk);
+    audio_box.append(&audio_tracks_box);
     view_stack.add_titled_with_icon(&wrap_in_scroll(&audio_box), Some("audio"), (if is_arabic_system() { "الصوت" } else { "Audio" }), "audio-x-generic-symbolic");
 
-    let late_refresh: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
     let sub_box = make_tab_box();
     let hb_bar = Box::builder().orientation(Orientation::Horizontal).spacing(6).build();
-    let hb_all_btn = Button::with_label(if is_ar { "[OK] كل التراكات" } else { "[OK] All Tracks" });
+    let hb_all_btn = Button::with_label(if is_ar { "✅ كل التراكات" } else { "✅ All Tracks" });
     let hb_none_btn = Button::with_label(if is_ar { "🚫 إلغاء الكل" } else { "🚫 None" });
     let hb_scan_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("view-refresh-symbolic").label(if is_ar { "فحص التراكات" } else { "Scan Tracks" }).build()).build();
     hb_bar.append(&hb_all_btn);
@@ -2481,6 +2750,7 @@ fn build_ui(app: &adw::Application) {
     } else {
         vec!["[GPU] Encoder: GPU Auto (Recommended)", "🎮 VAAPI (AMD / Intel Linux GPU)", "🌋 Vulkan Video (GPU)", "[NVIDIA] NVENC (NVIDIA GPU)", "[Intel] Intel QSV (Intel GPU)", "[AMD] AMD AMF (Windows GPU)", "[CPU] CPU (libx264)"]
     })), gtk::Expression::NONE);
+    m2v_hw_dd.set_hexpand(true);
     img_box.append(&m2v_hw_dd);
 
     let m2v_act_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
@@ -2535,7 +2805,7 @@ fn build_ui(app: &adw::Application) {
                         imgs.sort_by_key(|p| natural_key(&p.file_name().unwrap_or_default().to_string_lossy()));
                         let cnt = imgs.len();
                         *mf2.borrow_mut() = imgs;
-                        il2.set_text(&if is_arabic_system() { format!("[OK] تم العثور على {} صورة: {}", cnt, dir_path.display()) } else { format!("[OK] Found {} images: {}", cnt, dir_path.display()) });
+                        il2.set_text(&if is_arabic_system() { format!("✅ تم العثور على {} صورة: {}", cnt, dir_path.display()) } else { format!("✅ Found {} images: {}", cnt, dir_path.display()) });
                     }}
                 });
             }
@@ -2553,7 +2823,7 @@ fn build_ui(app: &adw::Application) {
                         for i in 0..list.n_items() { if let Some(f) = list.item(i).and_then(|o| o.downcast::<gio::File>().ok()) { if let Some(p) = f.path() { imgs.push(p); } } }
                         let cnt = imgs.len();
                         *mf2.borrow_mut() = imgs;
-                        il2.set_text(&if is_arabic_system() { format!("[OK] تم اختيار {} صورة محددة", cnt) } else { format!("[OK] Selected {} images", cnt) });
+                        il2.set_text(&if is_arabic_system() { format!("✅ تم اختيار {} صورة محددة", cnt) } else { format!("✅ Selected {} images", cnt) });
                     }
                 });
             }
@@ -2726,7 +2996,7 @@ fn build_ui(app: &adw::Application) {
                             match r {
                                 Ok(saved) => {
                                     pb_clone.set_fraction(1.0); pb_clone.set_text(Some("100%"));
-                                    il_clone.set_text(&if is_arabic_system() { format!("[OK] تم إنشاء الفيديو بنجاح: {}", saved) } else { format!("[OK] Video created successfully: {}", saved) });
+                                    il_clone.set_text(&if is_arabic_system() { format!("✅ تم إنشاء الفيديو بنجاح: {}", saved) } else { format!("✅ Video created successfully: {}", saved) });
                                 }
                                 Err(err) => { pb_clone.set_fraction(0.0); il_clone.set_text(&format!("ℹ️ {}", err)); }
                             }
@@ -2780,7 +3050,18 @@ fn build_ui(app: &adw::Application) {
     let (ec2, mc2) = (sub_en.clone(), sub_mode.clone()); sub_clr_btn.connect_clicked(move |_| { ec2.set_text(""); mc2.set_selected(0); });
     let open_dir_btn = make_icon_btn("folder-open-symbolic", if is_ar { "فتح المجلد" } else { "Open Folder" });
     let (so, oo) = (selected_file.clone(), output_name_entry.clone());
-    open_dir_btn.connect_clicked(move |_| { let c = oo.text().trim().to_string(); if !c.is_empty() { open_dir(&c); } else if let Some(ref i) = *so.borrow() { open_dir(i); } });
+    open_dir_btn.connect_clicked(move |_| {
+        let c = oo.text().trim().to_string();
+        if !c.is_empty() {
+            if std::path::Path::new(&c).is_dir() {
+                open_dir(&std::path::Path::new(&c).join("dummy").to_string_lossy());
+            } else {
+                open_dir(&c);
+            }
+        } else if let Some(ref i) = *so.borrow() {
+            open_dir(i);
+        }
+    });
 
     buttons_row.append(&cancel_btn);
     for b in [&build_cmd_btn, &convert_btn, &cancel_btn, &open_dir_btn] {
@@ -2811,7 +3092,7 @@ fn build_ui(app: &adw::Application) {
             let text = ce.text();
             if let Some(display) = gdk::Display::default() {
                 display.clipboard().set_text(text.as_str());
-                btn.set_label(if is_arabic_system() { "[OK] تم النسخ" } else { "[OK] Copied" });
+                btn.set_label(if is_arabic_system() { "✅ تم النسخ" } else { "✅ Copied" });
                 let b = btn.clone();
                 glib::timeout_add_local_once(Duration::from_secs(2), move || {
                     b.set_label(if is_arabic_system() { "نسخ" } else { "Copy" });
@@ -2848,6 +3129,7 @@ fn build_ui(app: &adw::Application) {
         let vol_dd = volume_dd.clone();
         let vol_en = volume_custom_entry.clone();
         let ln_chk = loudnorm_chk.clone();
+        let (atcs_d, asc_d) = (audio_track_checks.clone(), audio_select_chk.clone());
         let vf_en = vf_chain_entry.clone();
         let af_en = af_chain_entry.clone();
         let eg_en = extra_global_args.clone(); let ch_d = chroma_dd.clone(); let (px_d, tcs_d, s_en, s_md, s_sz, s_cl, s_out, s_shd, s_fnt, s_bld, s_itl, s_dl, s_lg) = (pix_dd.clone(), track_checks.clone(), sub_en.clone(), sub_mode.clone(), sub_size.clone(), sub_col.clone(), sub_outline_dd.clone(), sub_shadow_dd.clone(), sub_font_val.clone(), sub_bold_chk.clone(), sub_italic_chk.clone(), sub_delay.clone(), sub_lang.clone());
@@ -2862,8 +3144,34 @@ fn build_ui(app: &adw::Application) {
             }
 
             let vc_pre = get_dropdown_text(&v_dd, "copy").split_whitespace().next().unwrap_or("copy").to_string();
-            if cfg!(target_os = "linux") && vc_pre.ends_with("_vaapi") && !eg.contains("-vaapi_device") {
-                args.extend(["-vaapi_device".to_string(), "/dev/dri/renderD128".to_string()]);
+            let is_cpu_enc = vc_pre != "copy" && !vc_pre.starts_with("none") && !is_known_hw_encoder(&vc_pre);
+            let has_qsv = caps.video_encoders.iter().any(|v| v.contains("_qsv"));
+            let no_cpu_vf = vf_en.text().trim().is_empty() && !(s_md.selected() == 1 && (!s_en.text().trim().is_empty() || tcs_d.borrow().iter().any(|c| c.is_active())));
+            let want_10bit_pre = px_d.selected() == 1 || (px_d.selected() == 3 && is_source_10bit(&input));
+            let hw_ch_pre = ch_d.selected();
+            let vaapi_zero_copy = cfg!(target_os = "linux") && vc_pre.ends_with("_vaapi") && no_cpu_vf && !want_10bit_pre && hw_ch_pre == 0 && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
+            let nvenc_zero_copy = vc_pre.ends_with("_nvenc") && no_cpu_vf && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
+            let amf_hwdec = vc_pre.ends_with("_amf") && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
+            if cfg!(target_os = "linux") && (vc_pre.ends_with("_vaapi") || amf_hwdec) && !eg.contains("-vaapi_device") {
+                args.extend(["-vaapi_device".to_string(), detect_best_discrete_vaapi_device()]);
+            }
+            if vaapi_zero_copy {
+                args.extend(["-hwaccel".to_string(), "vaapi".to_string(), "-hwaccel_output_format".to_string(), "vaapi".to_string()]);
+            } else if cfg!(target_os = "linux") && vc_pre.ends_with("_vaapi") && can_hw_decode_source(&input) && !eg.contains("-hwaccel") {
+                let va_out = if want_10bit_pre || is_source_10bit(&input) { "p010le" } else { "nv12" };
+                args.extend(["-hwaccel".to_string(), "vaapi".to_string(), "-hwaccel_output_format".to_string(), va_out.to_string()]);
+            } else if nvenc_zero_copy {
+                args.extend(["-hwaccel".to_string(), "cuda".to_string(), "-hwaccel_output_format".to_string(), "cuda".to_string()]);
+            } else if vc_pre.ends_with("_nvenc") && can_hw_decode_source(&input) && !eg.contains("-hwaccel") {
+                args.extend(["-hwaccel".to_string(), "cuda".to_string()]);
+            } else if amf_hwdec {
+                if cfg!(target_os = "linux") {
+                    args.extend(["-hwaccel".to_string(), "vaapi".to_string(), "-hwaccel_output_format".to_string(), "nv12".to_string()]);
+                } else if cfg!(target_os = "windows") {
+                    args.extend(["-hwaccel".to_string(), "d3d11va".to_string()]);
+                }
+            } else if is_cpu_enc && !eg.contains("-hwaccel") {
+                args.extend(detect_cpu_assist_hwaccel_args(&input, has_qsv));
             }
             if vf_en.text().contains("smpte2084") && !eg.contains("-mastering_display") {
                 args.extend([
@@ -2912,7 +3220,11 @@ fn build_ui(app: &adw::Application) {
                             } else if vc_low == "vp9_qsv" {
                                 args.extend(["-q:v".into(), val]);
                             } else if vc_low.ends_with("_qsv") {
-                                args.extend(["-global_quality".into(), val]);
+                                if ch_d.selected() == 2 {
+                                    args.extend(["-q:v".into(), val]);
+                                } else {
+                                    args.extend(["-global_quality".into(), val]);
+                                }
                             } else if vc_low.ends_with("_videotoolbox") || vc_low.ends_with("_mf") {
                                 args.extend(["-q:v".into(), val]);
                             } else if vc_low.starts_with("libvpx") {
@@ -3021,8 +3333,23 @@ fn build_ui(app: &adw::Application) {
                                 if hw_ch > 0 { args.extend(["-profile:v".into(), "rext".into()]); }
                                 else if want_10bit { args.extend(["-profile:v".into(), "main10".into()]); }
                             }
-                            let vaapi_fmt = if hw_ch == 1 { "format=y210,hwupload" } else if hw_ch == 2 { "format=yuv444p,hwupload" } else if want_10bit { "format=p010,hwupload" } else { "format=nv12,hwupload" };
-                            merge_vf_chain(&mut args, Some(vaapi_fmt));
+                            if !ev_en.text().contains("-async_depth") {
+                                args.extend(["-async_depth".into(), "4".into()]);
+                            }
+                            if vaapi_zero_copy && hw_ch == 0 && !want_10bit {
+                                merge_vf_chain(&mut args, None);
+                            } else {
+                                let vaapi_fmt = if hw_ch == 1 { "format=y210,hwupload" } else if hw_ch == 2 { "format=yuv444p,hwupload" } else if want_10bit { "format=p010,hwupload" } else { "format=nv12,hwupload" };
+                                merge_vf_chain(&mut args, Some(vaapi_fmt));
+                            }
+                        } else if vc_low.ends_with("_nvenc") {
+                            if !ev_en.text().contains("-rc-lookahead") {
+                                args.extend(["-rc-lookahead".into(), "32".into()]);
+                            }
+                        } else if vc_low.ends_with("_amf") {
+                            if !ev_en.text().contains("-preanalysis") {
+                                args.extend(["-preanalysis".into(), "1".into()]);
+                            }
                         } else if vc_low != "h264_amf" {
                             if !ev_en.text().contains("-profile") {
                                 if vc_low.contains("hevc") || vc_low.contains("265") {
@@ -3035,7 +3362,14 @@ fn build_ui(app: &adw::Application) {
                             }
                             if !ev_en.text().contains("-pix_fmt") {
                                 if hw_ch == 1 { args.extend(["-pix_fmt".into(), "y210le".into()]); }
-                                else if hw_ch == 2 { args.extend(["-pix_fmt".into(), if want_10bit { "yuv444p16le" } else { "yuv444p" }.into()]); }
+                                else if hw_ch == 2 {
+                                    let pf_444 = if want_10bit {
+                                        if vc_low.ends_with("_qsv") { "yuv444p10le" } else { "yuv444p16le" }
+                                    } else {
+                                        "yuv444p"
+                                    };
+                                    args.extend(["-pix_fmt".into(), pf_444.into()]);
+                                }
                                 else if want_10bit { args.extend(["-pix_fmt".into(), "p010le".into()]); }
                             }
                         }
@@ -3271,7 +3605,7 @@ fn build_ui(app: &adw::Application) {
                 let vk_10 = px_d.selected() == 1 || (px_d.selected() == 3 && is_source_10bit(&input));
                 let vk_fmt = if vk_10 && test_vulkan_10bit_works(&vc) { "format=p010,hwupload" } else { "format=nv12,hwupload" };
                 merged_vfs.push(vk_fmt.to_string());
-            } else if cfg!(target_os = "linux") && vc.ends_with("_vaapi") && !merged_vfs.iter().any(|p| p.contains("hwupload")) {
+            } else if cfg!(target_os = "linux") && vc.ends_with("_vaapi") && !vaapi_zero_copy && !merged_vfs.iter().any(|p| p.contains("hwupload")) {
                 let va_fmt = if px_d.selected() == 1 || (px_d.selected() == 3 && is_source_10bit(&input)) { "format=p010,hwupload" } else { "format=nv12,hwupload" };
                 merged_vfs.push(va_fmt.to_string());
             }
@@ -3314,26 +3648,57 @@ fn build_ui(app: &adw::Application) {
             if !["mp3","m4a","flac","wav","opus","ogg"].contains(&ext_c.as_str()) {
                 let cbs = tcs_d.borrow();
                 let active_idxs: Vec<usize> = cbs.iter().enumerate().filter(|(_, c)| c.is_active()).map(|(i, _)| i).collect();
-                if !cbs.is_empty() && !active_idxs.is_empty() && !burn_internal {
-                    args.extend(["-map".into(), "0:v:0".into(), "-map".into(), "0:a?".into()]);
-                    for idx in &active_idxs {
-                        args.extend(["-map".into(), format!("0:s:{}", idx)]);
+                let custom_audio = asc_d.is_active();
+                let a_idxs: Vec<usize> = if custom_audio {
+                    atcs_d.borrow().iter().enumerate().filter(|(_, c)| c.is_active()).map(|(i, _)| i).collect()
+                } else {
+                    vec![]
+                };
+                if custom_audio || (!cbs.is_empty() && !active_idxs.is_empty() && !burn_internal) || (sm == 2 && !sp.is_empty()) {
+                    args.extend(["-map".into(), "0:v:0".into()]);
+                    if !ac.starts_with("none") {
+                        if custom_audio {
+                            for idx in &a_idxs {
+                                args.extend(["-map".into(), format!("0:a:{}", idx)]);
+                            }
+                        } else {
+                            args.extend(["-map".into(), "0:a?".into()]);
+                        }
+                    }
+                    if !burn_internal && !cbs.is_empty() && !active_idxs.is_empty() {
+                        for idx in &active_idxs {
+                            args.extend(["-map".into(), format!("0:s:{}", idx)]);
+                        }
                     }
                     if sm == 2 && !sp.is_empty() { args.extend(["-map".into(), "1:0".into()]); }
                     if ext_c == "mkv" { args.extend(["-map".into(), "0:t?".into()]); }
-                    args.extend(["-c:s".into(), if is_mp4 { "mov_text" } else { "copy" }.into()]);
-                } else if sm == 2 && !sp.is_empty() {
-                    args.extend(["-map".into(), "0:v:0".into(), "-map".into(), "0:a?".into(), "-map".into(), "1:0".into()]);
-                    if ext_c == "mkv" { args.extend(["-map".into(), "0:t?".into()]); }
-                    args.extend(["-c:s".into(), if is_mp4 { "mov_text" } else { "copy" }.into()]);
+                    if (!burn_internal && !active_idxs.is_empty()) || (sm == 2 && !sp.is_empty()) {
+                        args.extend(["-c:s".into(), if is_mp4 { "mov_text" } else { "copy" }.into()]);
+                    }
                 }
                 let lg = s_lg.text().trim().to_string(); if sm == 2 && !sp.is_empty() && !lg.is_empty() { args.extend(["-metadata:s:s:0".into(), format!("language={}", lg)]); }
             }
 
+            if vc != "copy" && !vc.starts_with("none") {
+                let ram_gb = detect_system_ram_gb();
+                let (t_qsize, m_qsize) = if ram_gb >= 16 { ("1024", "2048") } else if ram_gb >= 8 { ("512", "1024") } else { ("256", "512") };
+                if !ev_en.text().contains("-thread_queue_size") {
+                    args.extend(["-thread_queue_size".to_string(), t_qsize.to_string()]);
+                }
+                if !ev_en.text().contains("-max_muxing_queue_size") {
+                    args.extend(["-max_muxing_queue_size".to_string(), m_qsize.to_string()]);
+                }
+            }
             let ext = get_dropdown_text(&fmt_dd, "mp4");
             let custom = out_en.text().trim().to_string();
             let out_path = if custom.is_empty() {
                 build_default_output_path(&input, &ext)
+            } else if std::path::Path::new(&custom).is_dir() {
+                let def_full = build_default_output_path(&input, &ext);
+                let fname = std::path::Path::new(&def_full)
+                    .file_name()
+                    .unwrap_or_else(|| std::ffi::OsStr::new("output"));
+                std::path::Path::new(&custom).join(fname).to_string_lossy().to_string()
             } else {
                 custom
             };
@@ -3388,10 +3753,14 @@ fn build_ui(app: &adw::Application) {
         })
     };
     let refresh_preview = {
-        let ba = build_args.clone(); let bia = build_img_args.clone(); let vs_c = view_stack.clone(); let ce = cmd_entry.clone();
+        let ba = build_args.clone(); let bia = build_img_args.clone(); let vs_c = view_stack.clone(); let ce = cmd_entry.clone(); let ibd_rp = img_batch_dir.clone();
         move || {
             if vs_c.visible_child_name().as_deref() == Some("images") {
-                if let Some(a) = bia(None, None) { ce.set_text(&format_cmd_preview(&a)); }
+                if let Some(dir) = ibd_rp.borrow().clone() {
+                    if let Some(p) = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()).find(|p| p.extension().and_then(|x| x.to_str()).map(|ext| ["png","jpg","jpeg","webp","avif","bmp","tiff","tif"].contains(&ext.to_lowercase().as_str())).unwrap_or(false)) {
+                        if let Some(a) = bia(Some(&p.to_string_lossy()), Some(&dir.join("FFmpegStudio_Converted"))) { ce.set_text(&format_cmd_preview(&a)); }
+                    }
+                } else if let Some(a) = bia(None, None) { ce.set_text(&format_cmd_preview(&a)); }
             } else if let Some(a) = ba() { ce.set_text(&format_cmd_preview(&a)); }
         }
     };
@@ -3533,9 +3902,9 @@ fn build_ui(app: &adw::Application) {
                         }
                         pb_u.set_fraction(1.0);
                         st_u.set_text(&if is_ar {
-                            format!("[OK] تم استخراج {} صورة داخل مجلد: {}", cnt, out_dir_u.file_name().and_then(|n| n.to_str()).unwrap_or(""))
+                            format!("✅ تم استخراج {} صورة داخل مجلد: {}", cnt, out_dir_u.file_name().and_then(|n| n.to_str()).unwrap_or(""))
                         } else {
-                            format!("[OK] Extracted {} frame(s) into: {}", cnt, out_dir_u.file_name().and_then(|n| n.to_str()).unwrap_or(""))
+                            format!("✅ Extracted {} frame(s) into: {}", cnt, out_dir_u.file_name().and_then(|n| n.to_str()).unwrap_or(""))
                         });
                         if let Ok(mut sf) = sel_u.try_borrow_mut() { *sf = Some(out_dir_u.join("index.png").to_string_lossy().to_string()); }
                         glib::ControlFlow::Break
@@ -3592,27 +3961,28 @@ fn build_ui(app: &adw::Application) {
             rp_d();
         });
     }
-        let win_b = window.clone(); let bia_b = build_img_args.clone(); let pb_b = progress_bar.clone(); let st_b = status_label.clone(); let sel_f_batch = selected_file.clone();
+        let win_b = window.clone(); let st_b = status_label.clone(); let sel_f_batch = selected_file.clone();
+        let if_b = img_file.clone(); let ibd_b = img_batch_dir.clone(); let strip_b = img_strip_box.clone(); let pic_b = img_pic.clone(); let info_b = img_info_lbl.clone(); let rp_b = refresh_preview.clone();
         img_batch_btn.connect_clicked(move |_| {
             let dlg = gtk::FileDialog::builder().title(if is_ar { "اختر مجلد الصور للتحويل الجماعي" } else { "Select Folder for Batch Conversion" }).build();
-            let bia = bia_b.clone(); let pb = pb_b.clone(); let st = st_b.clone(); let sf_c = sel_f_batch.clone();
+            let st = st_b.clone(); let sf_c = sel_f_batch.clone();
+            let if_c = if_b.clone(); let ibd_c = ibd_b.clone(); let strip_c = strip_b.clone(); let pic_c = pic_b.clone(); let info_c = info_b.clone(); let rp_c = rp_b.clone();
             dlg.select_folder(Some(&win_b), gio::Cancellable::NONE, move |res| {
                 if let Ok(Some(dir)) = res.map(|f| f.path()) {
-                    let imgs: Vec<_> = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().and_then(|x| x.to_str()).map(|ext| ["png","jpg","jpeg","webp","avif","bmp","tiff","tif"].contains(&ext.to_lowercase().as_str())).unwrap_or(false)).collect();
+                    let mut imgs: Vec<_> = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().and_then(|x| x.to_str()).map(|ext| ["png","jpg","jpeg","webp","avif","bmp","tiff","tif"].contains(&ext.to_lowercase().as_str())).unwrap_or(false)).collect();
                     if imgs.is_empty() { st.set_text(if is_ar { "⚠️ لم يتم العثور على صور داخل هذا المجلد." } else { "⚠️ No supported images found in this folder." }); return; }
-                    let out_dir = dir.join("FFmpegStudio_Converted"); let _ = std::fs::create_dir_all(&out_dir); if let Ok(mut sf) = sf_c.try_borrow_mut() { *sf = Some(out_dir.join("index.png").to_string_lossy().to_string()); }
-                    let jobs: Vec<_> = imgs.iter().filter_map(|p| bia(Some(&p.to_string_lossy()), Some(&out_dir))).collect();
-                    let total = jobs.len(); let (tx, rx) = std::sync::mpsc::channel::<(usize, usize)>();
-                    std::thread::spawn(move || { for (i, args) in jobs.into_iter().enumerate() { let _ = new_std_cmd("ffmpeg").args(&args).status(); let _ = tx.send((i + 1, total)); } });
-                    pb.set_fraction(0.0); st.set_text(if is_ar { "⏳ جاري تحويل مجلد الصور..." } else { "⏳ Batch converting images..." });
-                    glib::timeout_add_local(Duration::from_millis(60), move || {
-                        while let Ok((done, tot)) = rx.try_recv() {
-                            pb.set_fraction(done as f64 / tot.max(1) as f64); pb.set_text(Some(&format!("{:.0}%", (done as f64 / tot.max(1) as f64) * 100.0)));
-                            st.set_text(&format!("🖼️ {} / {} {}", done, tot, if is_ar { "تم تحويله إلى مجلد FFmpegStudio_Converted" } else { "converted into FFmpegStudio_Converted" }));
-                            if done >= tot { return glib::ControlFlow::Break; }
-                        }
-                        glib::ControlFlow::Continue
-                    });
+                    let out_dir = dir.join("FFmpegStudio_Converted"); if let Ok(mut sf) = sf_c.try_borrow_mut() { *sf = Some(out_dir.join("index.png").to_string_lossy().to_string()); }
+                    imgs.sort_by(|a, b| natural_key(&a.file_name().and_then(|n| n.to_str()).unwrap_or("")).cmp(&natural_key(&b.file_name().and_then(|n| n.to_str()).unwrap_or(""))));
+                    *if_c.borrow_mut() = None; *ibd_c.borrow_mut() = Some(dir.clone());
+                    while let Some(ch) = strip_c.first_child() { strip_c.remove(&ch); }
+                    let n = imgs.len();
+                    for idx in (if n <= 5 { (0..n).collect() } else { vec![0, n/4, n/2, (3*n)/4, n-1] }) {
+                        let p = gtk::Picture::for_file(&gio::File::for_path(&imgs[idx])); p.set_size_request(110, 95); p.set_can_shrink(true); strip_c.append(&p);
+                    }
+                    pic_c.set_visible(false); strip_c.set_visible(true);
+                    info_c.set_text(&format!("📁 {} ({} {})", dir.file_name().and_then(|x| x.to_str()).unwrap_or(""), n, if is_ar { "صورة جاهزة — اختر الصيغة ثم اضغط بدء المعالجة بالأسفل" } else { "images ready — pick format then click Start Encoding" }));
+                    st.set_text(if is_ar { "✅ تم تحميل المجلد ومعاينة 4 صور — اضغط «بدء المعالجة» بالأسفل." } else { "✅ Folder loaded with 4 previews — click Start Encoding below." });
+                    rp_c();
                 }
             });
         });
@@ -3778,7 +4148,7 @@ fn build_ui(app: &adw::Application) {
             }
             root.append(&pre_row);
             let act_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).homogeneous(true).build();
-            let apply_b = Button::with_label(if is_ar { "[OK] اعتماد القص" } else { "[OK] Apply Trim" }); apply_b.add_css_class("suggested-action");
+            let apply_b = Button::with_label(if is_ar { "✅ اعتماد القص" } else { "✅ Apply Trim" }); apply_b.add_css_class("suggested-action");
             let clear_b = Button::builder().child(&adw::ButtonContent::builder().icon_name("view-refresh-symbolic").label(if is_ar { "إلغاء القص" } else { "Clear Trim" }).build()).build();
             act_row.append(&apply_b); act_row.append(&clear_b); root.append(&act_row);
             {
@@ -3973,6 +4343,8 @@ fn build_ui(app: &adw::Application) {
 
     // --- File Selection & Drag-and-Drop ---
     let set_file_handler = {
+        let asc_sf = audio_select_chk.clone();
+        let atb_sf = audio_tracks_box.clone();
         let file_lbl = file_label.clone();
         let sel_file = selected_file.clone();
         let info_lbl = media_info_label.clone();
@@ -4055,7 +4427,6 @@ fn build_ui(app: &adw::Application) {
             info_lbl.set_margin_top(10);
             info_lbl.set_margin_bottom(10);
             info_lbl.set_markup(&format!("<span size='large'>{}</span>", out_lines.join("\n")));
-            sc_fn();
             let vpath_owned = p_str.clone();
             let pbox_c = pbox.clone();
             while let Some(c) = pbox_c.first_child() { pbox_c.remove(&c); }
@@ -4105,46 +4476,118 @@ fn build_ui(app: &adw::Application) {
                     Err(_) => glib::ControlFlow::Break,
                 }
             });
+            let multi_audio = probe_audio_tracks(&p_str, is_ar).len() > 1;
+            asc_sf.set_active(false);
+            asc_sf.set_sensitive(multi_audio);
+            atb_sf.set_visible(false);
             *sel_file.borrow_mut() = Some(p_str);
             rp();
         }
     };
 
-    let drop_target = gtk::DropTarget::new(gio::File::static_type(), gdk::DragAction::COPY);
-    let set_file_dnd = set_file_handler.clone();
+    let apply_selected_paths = {
+        let setter = set_file_handler.clone();
+        let sf_list = selected_files.clone();
+        let flbl = file_label.clone();
+        let ilbl = media_info_label.clone();
+        move |paths: Vec<String>| {
+            if paths.is_empty() {
+                return;
+            }
+            if paths.len() == 1 {
+                *sf_list.borrow_mut() = paths.clone();
+                setter(paths[0].clone());
+            } else {
+                let total = paths.len();
+                let first = paths[0].clone();
+                *sf_list.borrow_mut() = paths.clone();
+                setter(first);
+                let names: Vec<String> = paths.iter().enumerate().map(|(idx, p)| {
+                    let fname = std::path::Path::new(p).file_name().and_then(|n| n.to_str()).unwrap_or(p);
+                    format!("{}. {}", idx + 1, gtk::glib::markup_escape_text(fname))
+                }).collect();
+                flbl.set_text(&if is_ar {
+                    format!("📦 وضع التحويل المتعدد ({} ملفات محددة)", total)
+                } else {
+                    format!("📦 Batch Queue Mode ({} files selected)", total)
+                });
+                let prev_markup = ilbl.label().to_string();
+                let list_hdr = if is_ar {
+                    format!("<b>📦 قائمة الملفات ({}):</b>", total)
+                } else {
+                    format!("<b>📦 Batch Queue ({} files):</b>", total)
+                };
+                ilbl.set_markup(&format!("<span size='large'>{}</span>\n{}\n{}", list_hdr, names.join("\n"), prev_markup));
+            }
+        }
+    };
+
+    let drop_target = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
+    let apply_dnd = apply_selected_paths.clone();
     let vs_dnd = view_stack.clone(); let if_dnd = img_file.clone(); let pic_dnd = img_pic.clone(); let info_dnd = img_info_lbl.clone(); let rp_dnd = refresh_preview.clone();
     drop_target.connect_drop(move |_, value, _, _| {
-        if let Ok(file) = value.get::<gio::File>() {
-            if let Some(path) = file.path() {
-                let p_str = path.to_string_lossy().to_string();
-                if vs_dnd.visible_child_name().as_deref() == Some("images") {
-                    *if_dnd.borrow_mut() = Some(p_str.clone());
-                    pic_dnd.set_filename(Some(&path));
-                    let sz_kb = std::fs::metadata(&path).map(|m| m.len() / 1024).unwrap_or(0);
-                    let probe = new_std_cmd("ffprobe").args(["-v","error","-select_streams","v:0","-show_entries","stream=width,height,codec_name","-of","csv=p=0",&p_str]).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
-                    info_dnd.set_text(&format!("🖼️ {}\n📐 {}  |  💾 {} KB", path.file_name().and_then(|n| n.to_str()).unwrap_or(""), if probe.is_empty() { "Image".into() } else { probe }, sz_kb));
-                    rp_dnd();
-                } else {
-                    set_file_dnd(p_str);
-                }
-                return true;
+        if let Ok(flist) = value.get::<gdk::FileList>() {
+            let paths: Vec<String> = flist.files().into_iter().filter_map(|f| f.path().map(|p| p.to_string_lossy().to_string())).collect();
+            if paths.is_empty() {
+                return false;
             }
+            if vs_dnd.visible_child_name().as_deref() == Some("images") {
+                let p_str = paths[0].clone();
+                let path = std::path::PathBuf::from(&p_str);
+                *if_dnd.borrow_mut() = Some(p_str.clone());
+                pic_dnd.set_filename(Some(&path));
+                let sz_kb = std::fs::metadata(&path).map(|m| m.len() / 1024).unwrap_or(0);
+                let probe = new_std_cmd("ffprobe").args(["-v","error","-select_streams","v:0","-show_entries","stream=width,height,codec_name","-of","csv=p=0",&p_str]).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+                info_dnd.set_text(&format!("🖼️ {}\n📐 {}  |  💾 {} KB", path.file_name().and_then(|n| n.to_str()).unwrap_or(""), if probe.is_empty() { "Image".into() } else { probe }, sz_kb));
+                rp_dnd();
+            } else {
+                apply_dnd(paths);
+            }
+            return true;
         }
         false
     });
     window.add_controller(drop_target);
 
+    let win_out_dir = window.downgrade();
+    let out_en_pick = output_name_entry.clone();
+    out_pick_dir_btn.connect_clicked(move |_| {
+        if let Some(win) = win_out_dir.upgrade() {
+            let dialog = FileDialog::builder()
+                .title(if is_arabic_system() { "اختر مجلد الحفظ" } else { "Select Output Folder" })
+                .build();
+            let en = out_en_pick.clone();
+            dialog.select_folder(Some(&win), gio::Cancellable::NONE, move |res| {
+                if let Ok(folder) = res {
+                    if let Some(path) = folder.path() {
+                        en.set_text(&path.to_string_lossy());
+                    }
+                }
+            });
+        }
+    });
+    let out_en_clr = output_name_entry.clone();
+    out_clear_btn.connect_clicked(move |_| {
+        out_en_clr.set_text("");
+    });
+
     let window_weak = window.downgrade();
-    let set_file_btn = set_file_handler.clone();
+    let apply_btn = apply_selected_paths.clone();
     select_btn.connect_clicked(move |_| {
         if let Some(win) = window_weak.upgrade() {
-            let dialog = FileDialog::builder().title((if is_arabic_system() { "اختر ملفاً" } else { "Select Media File" })).build();
-            let setter = set_file_btn.clone();
-            dialog.open(Some(&win), gio::Cancellable::NONE, move |res| {
-                if let Ok(file) = res {
-                    if let Some(path) = file.path() {
-                        setter(path.to_string_lossy().to_string());
+            let dialog = FileDialog::builder().title((if is_arabic_system() { "اختر ملفاً أو عدة ملفات" } else { "Select One or Multiple Media Files" })).build();
+            let setter = apply_btn.clone();
+            dialog.open_multiple(Some(&win), gio::Cancellable::NONE, move |res| {
+                if let Ok(list_model) = res {
+                    let mut paths = Vec::new();
+                    for i in 0..list_model.n_items() {
+                        if let Some(file) = list_model.item(i).and_downcast::<gio::File>() {
+                            if let Some(path) = file.path() {
+                                paths.push(path.to_string_lossy().to_string());
+                            }
+                        }
                     }
+                    setter(paths);
                 }
             });
         }
@@ -4162,11 +4605,16 @@ fn build_ui(app: &adw::Application) {
     });
 
     let was_cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let batch_active: Rc<RefCell<Option<(usize, usize)>>> = Rc::new(RefCell::new(None));
     let running_cancel = running_child.clone();
     let wc_cancel = was_cancelled.clone();
+    let bq_cancel = batch_queue.clone();
+    let ba_cancel = batch_active.clone();
     let st_lbl_cancel = status_label.clone();
     cancel_btn.connect_clicked(move |_| {
         wc_cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+        bq_cancel.borrow_mut().clear();
+        *ba_cancel.borrow_mut() = None;
         if let Ok(mut guard) = running_cancel.lock() {
             if let Some(ref mut child) = *guard {
                 use std::io::Write;
@@ -4176,17 +4624,80 @@ fn build_ui(app: &adw::Application) {
         }
     });
 
-    let (cmd_en_r, st_lbl_r, p_bar_r, c_btn_r, x_btn_r, sel_r, run_r) = (
+    let (cmd_en_r, st_lbl_r, p_bar_r, c_btn_r, x_btn_r, sel_r, sel_files_r, bq_r, ba_r, bargs_r, run_r) = (
         cmd_entry.clone(),
         status_label.clone(),
         progress_bar.clone(),
         convert_btn.clone(),
         cancel_btn.clone(),
         selected_file.clone(),
+        selected_files.clone(),
+        batch_queue.clone(),
+        batch_active.clone(),
+        build_args.clone(),
         running_child.clone(),
     );
 
+    let vs_c2 = view_stack.clone(); let ibd_c2 = img_batch_dir.clone(); let bia_c2 = build_img_args.clone(); let wc_c2 = was_cancelled.clone();
     convert_btn.connect_clicked(move |_| {
+        if vs_c2.visible_child_name().as_deref() == Some("images") {
+            if let Some(dir) = ibd_c2.borrow().clone() {
+                let mut imgs: Vec<_> = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().and_then(|x| x.to_str()).map(|ext| ["png","jpg","jpeg","webp","avif","bmp","tiff","tif"].contains(&ext.to_lowercase().as_str())).unwrap_or(false)).collect();
+                if imgs.is_empty() { return; }
+                imgs.sort_by(|a, b| natural_key(&a.file_name().and_then(|n| n.to_str()).unwrap_or("")).cmp(&natural_key(&b.file_name().and_then(|n| n.to_str()).unwrap_or(""))));
+                let out_dir = dir.join("FFmpegStudio_Converted"); let _ = std::fs::create_dir_all(&out_dir);
+                let jobs: Vec<_> = imgs.iter().filter_map(|p| bia_c2(Some(&p.to_string_lossy()), Some(&out_dir))).collect();
+                let total = jobs.len(); wc_c2.store(false, std::sync::atomic::Ordering::SeqCst);
+                c_btn_r.set_sensitive(false); x_btn_r.set_sensitive(true); x_btn_r.add_css_class("destructive-action"); p_bar_r.set_fraction(0.0);
+                let (tx, rx) = std::sync::mpsc::channel::<(usize, usize, bool)>();
+                let wc_t = wc_c2.clone(); let run_t = run_r.clone();
+                std::thread::spawn(move || {
+                    for (i, ja) in jobs.into_iter().enumerate() {
+                        if wc_t.load(std::sync::atomic::Ordering::SeqCst) { let _ = tx.send((i, total, true)); return; }
+                        if let Ok(ch) = new_std_cmd("ffmpeg").args(&ja).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+                            if let Ok(mut g) = run_t.lock() { *g = Some(ch); }
+                            while let Ok(mut g) = run_t.lock() {
+                                if wc_t.load(std::sync::atomic::Ordering::SeqCst) { if let Some(ref mut c) = *g { let _ = c.kill(); } let _ = tx.send((i, total, true)); return; }
+                                if g.as_mut().map(|c| c.try_wait().ok().flatten().is_some()).unwrap_or(true) { break; }
+                                drop(g); std::thread::sleep(std::time::Duration::from_millis(25));
+                            }
+                            if let Ok(mut g) = run_t.lock() { *g = None; }
+                        }
+                        let _ = tx.send((i + 1, total, false));
+                    }
+                });
+                let pb_u = p_bar_r.clone(); let st_u = st_lbl_r.clone(); let cb_u = c_btn_r.clone(); let xb_u = x_btn_r.clone();
+                glib::timeout_add_local(Duration::from_millis(50), move || {
+                    while let Ok((done, tot, canc)) = rx.try_recv() {
+                        if canc || done >= tot {
+                            cb_u.set_sensitive(true); xb_u.set_sensitive(false); xb_u.remove_css_class("destructive-action");
+                            if canc { pb_u.set_fraction(0.0); st_u.set_text(if is_arabic_system() { "تم إيقاف تحويل مجلد الصور." } else { "Batch image conversion cancelled." }); }
+                            else { pb_u.set_fraction(1.0); st_u.set_text(&format!("✅ {} ({}/{})", if is_arabic_system() { "اكتمل تحويل مجلد الصور!" } else { "Batch images completed!" }, done, tot)); }
+                            return glib::ControlFlow::Break;
+                        }
+                        let f = done as f64 / tot.max(1) as f64; pb_u.set_fraction(f); pb_u.set_text(Some(&format!("{:.0}%", f * 100.0)));
+                        st_u.set_text(&format!("🖼️ {} / {}", done, tot));
+                    }
+                    glib::ControlFlow::Continue
+                });
+                return;
+            }
+        }
+        let files_now = sel_files_r.borrow().clone();
+        if files_now.len() > 1 && ba_r.borrow().is_none() && bq_r.borrow().is_empty() {
+            let total = files_now.len();
+            *sel_r.borrow_mut() = Some(files_now[0].clone());
+            *ba_r.borrow_mut() = Some((1, total));
+            let mut q = bq_r.borrow_mut();
+            q.clear();
+            for (idx, p) in files_now.into_iter().enumerate().skip(1) {
+                q.push_back((idx + 1, total, p));
+            }
+            if let Some(a0) = bargs_r() {
+                cmd_en_r.set_text(&format_cmd_preview(&a0));
+            }
+        }
+        let cur_batch = *ba_r.borrow();
         let manual_cmd = cmd_en_r.text().trim().to_string();
         let args: Vec<String> = if manual_cmd.starts_with("ffmpeg ") {
             parse_shell_args(manual_cmd.strip_prefix("ffmpeg ").unwrap_or(""))
@@ -4253,6 +4764,7 @@ fn build_ui(app: &adw::Application) {
             {
                 Ok(c) => c,
                 Err(e) => {
+                    cleanup_ffstudio_temp_files();
                     let _ = tx.send(ProgressMsg::Done(Err(format!("{}: {}", if is_arabic_system() { "فشل التشغيل" } else { "Launch failed" }, e))));
                     return;
                 }
@@ -4354,7 +4866,7 @@ fn build_ui(app: &adw::Application) {
 
             match wait_res {
                 Some(Ok(status)) if status.success() => {
-                    let msg = if wc_thread.load(std::sync::atomic::Ordering::SeqCst) { if is_arabic_system() { "تم إيقاف التحويل (Exiting normally, received 'q') — تم حفظ الجزء المحوّل بنجاح." } else { "Exiting normally, received quit ('q') — Partial output saved cleanly." } } else if is_arabic_system() { "[OK] اكتمل التحويل بنجاح!" } else { "[OK] Encoding completed successfully!" }; let _ = tx.send(ProgressMsg::Done(Ok(msg.to_string())));
+                    let msg = if wc_thread.load(std::sync::atomic::Ordering::SeqCst) { if is_arabic_system() { "تم إيقاف التحويل (Exiting normally, received 'q') — تم حفظ الجزء المحوّل بنجاح." } else { "Exiting normally, received quit ('q') — Partial output saved cleanly." } } else if is_arabic_system() { "✅ اكتمل التحويل بنجاح!" } else { "✅ Encoding completed successfully!" }; let _ = tx.send(ProgressMsg::Done(Ok(msg.to_string())));
                 }
                 Some(Ok(_)) => {
                     let last: Vec<&str> = err_str.lines().rev().take(4).collect();
@@ -4368,11 +4880,17 @@ fn build_ui(app: &adw::Application) {
             }
         });
 
-        let (pb, sl, cb, xb) = (
+        let (pb, sl, cb, xb, bq_done, ba_done, sel_done, cmd_done, bargs_done, wc_done) = (
             p_bar_r.clone(),
             st_lbl_r.clone(),
             c_btn_r.clone(),
             x_btn_r.clone(),
+            bq_r.clone(),
+            ba_r.clone(),
+            sel_r.clone(),
+            cmd_en_r.clone(),
+            bargs_r.clone(),
+            was_cancelled.clone(),
         );
         glib::timeout_add_local(Duration::from_millis(50), move || {
             while let Ok(msg) = rx.try_recv() {
@@ -4383,18 +4901,57 @@ fn build_ui(app: &adw::Application) {
                         if r > 0.0 {
                             pb.set_text(Some(&format!("{:.1}%", r * 100.0)));
                         }
-                        sl.set_text(&t);
+                        if let Some((bi, bt)) = cur_batch {
+                            sl.set_text(&format!("📦 [{}/{}] {}", bi, bt, t));
+                        } else {
+                            sl.set_text(&t);
+                        }
                     }
                     ProgressMsg::Done(res) => {
-                        cb.set_sensitive(true);
-                        xb.set_sensitive(false);
                         match res {
                             Ok(ok) => {
-                                pb.set_fraction(1.0);
-                                pb.set_text(Some("100%"));
-                                sl.set_text(&ok);
+                                let next_item = if !wc_done.load(std::sync::atomic::Ordering::SeqCst) {
+                                    bq_done.borrow_mut().pop_front()
+                                } else {
+                                    bq_done.borrow_mut().clear();
+                                    None
+                                };
+                                if let Some((ni, nt, next_path)) = next_item {
+                                    *sel_done.borrow_mut() = Some(next_path);
+                                    *ba_done.borrow_mut() = Some((ni, nt));
+                                    if let Some(na) = bargs_done() {
+                                        cmd_done.set_text(&format_cmd_preview(&na));
+                                    }
+                                    cb.set_sensitive(true);
+                                    cb.emit_clicked();
+                                } else {
+                                    *ba_done.borrow_mut() = None;
+                                    cb.set_sensitive(true);
+                                    xb.set_sensitive(false);
+                                    pb.set_fraction(1.0);
+                                    pb.set_text(Some("100%"));
+                                    if let Some((_, bt)) = cur_batch {
+                                        if !wc_done.load(std::sync::atomic::Ordering::SeqCst) {
+                                            sl.set_text(&if is_arabic_system() {
+                                                format!("✅ [{}/{}] اكتمل تحويل جميع الملفات بنجاح!", bt, bt)
+                                            } else {
+                                                format!("✅ [{}/{}] All {} files encoded successfully!", bt, bt, bt)
+                                            });
+                                        } else {
+                                            sl.set_text(&ok);
+                                        }
+                                    } else {
+                                        sl.set_text(&ok);
+                                    }
+                                }
                             }
-                            Err(err) => sl.set_text(&err),
+                            Err(err) => {
+                                bq_done.borrow_mut().clear();
+                                *ba_done.borrow_mut() = None;
+                                cb.set_sensitive(true);
+                                xb.set_sensitive(false);
+                                sl.set_text(&err);
+                            }
                         }
                         return glib::ControlFlow::Break;
                     }

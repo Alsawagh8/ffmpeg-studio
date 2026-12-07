@@ -3165,7 +3165,7 @@ fn build_ui(app: &adw::Application) {
             } else if vc_pre.ends_with("_nvenc") && can_hw_decode_source(&input) && !eg.contains("-hwaccel") {
                 args.extend(["-hwaccel".to_string(), "cuda".to_string()]);
             } else if amf_hwdec {
-                if cfg!(target_os = "linux") {
+                if cfg!(target_os = "linux") && !vf_en.text().contains("tonemap=") {
                     args.extend(["-hwaccel".to_string(), "vaapi".to_string(), "-hwaccel_output_format".to_string(), "nv12".to_string()]);
                 } else if cfg!(target_os = "windows") {
                     args.extend(["-hwaccel".to_string(), "d3d11va".to_string()]);

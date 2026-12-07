@@ -245,7 +245,7 @@ fn test_hw_encoder_works(name: &str) -> bool {
     cmd.args(["-hide_banner", "-loglevel", "error"]);
     if cfg!(target_os = "linux") && name.ends_with("_vaapi") {
         cmd.args([
-            "-vaapi_device", "/dev/dri/renderD128",
+            "-vaapi_device", &detect_best_discrete_vaapi_device(),
             "-f", "lavfi", "-i", "color=black:s=256x256:d=0.1",
             "-vf", "format=nv12,hwupload",
             "-c:v", name, "-f", "null", "-",
@@ -378,7 +378,7 @@ fn test_hw_chroma_works(codec: &str, chroma_idx: u32) -> bool {
     let prof_args: Vec<&str> = if c.contains("hevc") || c.contains("265") { vec!["-profile:v", "rext"] } else { vec![] };
     let enc_ok = if c.ends_with("_vaapi") {
         let fmt = if chroma_idx == 1 { "format=y210,hwupload" } else { "format=yuv444p,hwupload" };
-        new_std_cmd("ffmpeg").args(["-y", "-hide_banner", "-loglevel", "error", "-vaapi_device", "/dev/dri/renderD128", "-f", "lavfi", "-i", "color=black:s=256x256:d=0.04", "-vf", fmt, "-c:v", &c]).args(&prof_args).args(["-frames:v", "1", &tmp_str]).status().map(|st| st.success()).unwrap_or(false)
+        new_std_cmd("ffmpeg").args(["-y", "-hide_banner", "-loglevel", "error", "-vaapi_device", &detect_best_discrete_vaapi_device(), "-f", "lavfi", "-i", "color=black:s=256x256:d=0.04", "-vf", fmt, "-c:v", &c]).args(&prof_args).args(["-frames:v", "1", &tmp_str]).status().map(|st| st.success()).unwrap_or(false)
     } else if c.ends_with("_qsv") {
         let fmt = if chroma_idx == 1 { "format=y210le" } else { "format=yuv444p" };
         new_std_cmd("ffmpeg").args(["-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=black:s=256x256:d=0.04", "-vf", fmt, "-c:v", &c, "-frames:v", "1", &tmp_str]).status().map(|st| st.success()).unwrap_or(false)
@@ -562,7 +562,7 @@ impl FfmpegCapabilities {
             .arg("-version")
             .output()
             .ok()
-            .and_then(|o| String::from_utf8_lossy(&o.stdout).lines().next().map(|l| l.trim().to_string()))
+            .and_then(|o| String::from_utf8_lossy(&o.stdout).lines().next().map(|l| format!("{}|vaapi-dgpu", l.trim())))
             .unwrap_or_default();
 
         if let Some(cp) = Self::cache_path() {
@@ -2933,7 +2933,7 @@ fn build_ui(app: &adw::Application) {
             std::thread::spawn(move || {
                 let mut cmd = new_std_cmd("ffmpeg");
                 cmd.args(["-y", "-threads", "4", "-progress", "pipe:1", "-nostats"]);
-                if vcodec == "h264_vaapi" { cmd.args(["-vaapi_device", "/dev/dri/renderD128"]); }
+                if vcodec == "h264_vaapi" { cmd.args(["-vaapi_device", &detect_best_discrete_vaapi_device()]); }
                 else if vcodec == "h264_vulkan" { cmd.args(["-init_hw_device", "vulkan=vk:0", "-filter_hw_device", "vk"]); }
                 cmd.args(["-f", "concat", "-safe", "0", "-i", &list_str]);
                 if let Some(ref ap) = aud_opt { cmd.args(["-i", &ap.to_string_lossy()]); }
@@ -3149,7 +3149,7 @@ fn build_ui(app: &adw::Application) {
             let no_cpu_vf = vf_en.text().trim().is_empty() && !(s_md.selected() == 1 && (!s_en.text().trim().is_empty() || tcs_d.borrow().iter().any(|c| c.is_active())));
             let want_10bit_pre = px_d.selected() == 1 || (px_d.selected() == 3 && is_source_10bit(&input));
             let hw_ch_pre = ch_d.selected();
-            let vaapi_zero_copy = cfg!(target_os = "linux") && vc_pre.ends_with("_vaapi") && no_cpu_vf && !want_10bit_pre && hw_ch_pre == 0 && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
+            let vaapi_zero_copy = cfg!(target_os = "linux") && vc_pre.ends_with("_vaapi") && no_cpu_vf && !want_10bit_pre && !is_source_10bit(&input) && hw_ch_pre == 0 && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
             let nvenc_zero_copy = vc_pre.ends_with("_nvenc") && no_cpu_vf && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
             let amf_hwdec = vc_pre.ends_with("_amf") && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
             if cfg!(target_os = "linux") && (vc_pre.ends_with("_vaapi") || amf_hwdec) && !eg.contains("-vaapi_device") {
@@ -3228,6 +3228,8 @@ fn build_ui(app: &adw::Application) {
                                 }
                             } else if vc_low.ends_with("_nvenc") {
                                 args.extend(["-cq".into(), val]);
+                            } else if vc_low == "vp9_vaapi" {
+                                args.extend(["-global_quality".into(), val]);
                             } else if vc_low.ends_with("_vaapi") {
                                 args.extend(["-rc_mode".into(), "CQP".into(), "-qp".into(), val]);
                             } else if vc_low == "vp9_qsv" {
@@ -3360,17 +3362,17 @@ fn build_ui(app: &adw::Application) {
                                 args.extend(["-rc-lookahead".into(), "32".into()]);
                             }
                         } else {
-                            if vc_low.ends_with("_amf") && !vc_low.contains("av1") && !ev_en.text().contains("-preanalysis") {
+                            if vc_low.ends_with("_amf") && !vc_low.contains("av1") && !vc_low.contains("hevc") && !ev_en.text().contains("-preanalysis") {
                                 args.extend(["-preanalysis".into(), "1".into()]);
                             }
-                            if vc_low != "h264_amf" {
+                            if !vc_low.ends_with("_amf") {
                             if !ev_en.text().contains("-profile") {
                                 if vc_low.contains("hevc") || vc_low.contains("265") {
                                     if hw_ch > 0 { args.extend(["-profile:v".into(), "rext".into()]); }
                                     else if want_10bit { args.extend(["-profile:v".into(), "main10".into()]); }
                                 } else if vc_low.contains("264") {
                                     if hw_ch == 2 { args.extend(["-profile:v".into(), "high444p".into()]); }
-                                    else if want_10bit { args.extend(["-profile:v".into(), "high10".into()]); }
+                                    else if want_10bit && !is_known_hw_encoder(&vc_low) { args.extend(["-profile:v".into(), "high10".into()]); }
                                 }
                             }
                             if !ev_en.text().contains("-pix_fmt") {
@@ -3383,7 +3385,7 @@ fn build_ui(app: &adw::Application) {
                                     };
                                     args.extend(["-pix_fmt".into(), pf_444.into()]);
                                 }
-                                else if want_10bit { args.extend(["-pix_fmt".into(), "p010le".into()]); }
+                                else if want_10bit && !(is_known_hw_encoder(&vc_low) && vc_low.contains("264")) { args.extend(["-pix_fmt".into(), "p010le".into()]); }
                             }
                             }
                         }
@@ -4205,11 +4207,11 @@ fn build_ui(app: &adw::Application) {
                     "The selected encoder (GPU or libsvtav1) supports up to 10-bit only (no 12-bit) — choose 10-bit or use (libx265 / libaom-av1) for 12-bit."
                 });
                 box_w.set_visible(true);
-            } else if vc_txt == "h264_vulkan" && want_hi_bit {
-                txt_w.set_text(if is_ar {
-                    "ترميز h264_vulkan لا يدعم عمق الألوان 10-bit / 12-bit (يدعم 8-bit فقط) — اختر 8-bit أو استخدم hevc_vulkan / av1_vulkan."
+            } else if is_known_hw_encoder(vc_txt) && vc_txt.contains("264") && want_hi_bit {
+                txt_w.set_text(&if is_ar {
+                    format!("ترميز {} لا يدعم عمق الألوان 10-bit / 12-bit (يدعم 8-bit فقط وسيتم التراجع تلقائياً لـ 8-bit) — اختر 8-bit أو استخدم HEVC / AV1 لـ 10-bit.", vc_txt)
                 } else {
-                    "h264_vulkan does not support 10-bit / 12-bit color depth (8-bit only) — choose 8-bit or use hevc_vulkan / av1_vulkan."
+                    format!("{} does not support 10-bit / 12-bit color depth (8-bit only; auto-falling back to 8-bit) — choose 8-bit or use HEVC / AV1 for 10-bit.", vc_txt)
                 });
                 box_w.set_visible(true);
             } else if ch_sel > 0 && !test_hw_chroma_works(vc_txt, ch_sel) {

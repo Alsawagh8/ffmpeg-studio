@@ -3158,7 +3158,7 @@ fn build_ui(app: &adw::Application) {
             if vaapi_zero_copy {
                 args.extend(["-hwaccel".to_string(), "vaapi".to_string(), "-hwaccel_output_format".to_string(), "vaapi".to_string()]);
             } else if cfg!(target_os = "linux") && vc_pre.ends_with("_vaapi") && can_hw_decode_source(&input) && !eg.contains("-hwaccel") {
-                let va_out = if want_10bit_pre || is_source_10bit(&input) { "p010le" } else { "nv12" };
+                let va_out = if is_source_10bit(&input) { "p010le" } else { "nv12" };
                 args.extend(["-hwaccel".to_string(), "vaapi".to_string(), "-hwaccel_output_format".to_string(), va_out.to_string()]);
             } else if nvenc_zero_copy {
                 args.extend(["-hwaccel".to_string(), "cuda".to_string(), "-hwaccel_output_format".to_string(), "cuda".to_string()]);
@@ -3166,8 +3166,14 @@ fn build_ui(app: &adw::Application) {
                 args.extend(["-hwaccel".to_string(), "cuda".to_string()]);
             } else if amf_hwdec {
                 if cfg!(target_os = "linux") && !vf_en.text().contains("tonemap=") {
-                    args.extend(["-hwaccel".to_string(), "vaapi".to_string(), "-hwaccel_output_format".to_string(), "nv12".to_string()]);
-                } else if cfg!(target_os = "windows") {
+                    if px_d.selected() == 0 {
+                        args.extend(["-hwaccel".to_string(), "vaapi".to_string(), "-hwaccel_output_format".to_string(), "nv12".to_string()]);
+                    } else if want_10bit_pre || is_source_10bit(&input) {
+                        // Avoid slow VAAPI->RAM->AMF 10-bit readback copy; let native decode feed AMF directly
+                    } else {
+                        args.extend(["-hwaccel".to_string(), "vaapi".to_string()]);
+                    }
+                } else if cfg!(target_os = "windows") && !vf_en.text().contains("tonemap=") {
                     args.extend(["-hwaccel".to_string(), "d3d11va".to_string()]);
                 }
             } else if is_cpu_enc && !eg.contains("-hwaccel") {
@@ -3211,8 +3217,15 @@ fn build_ui(app: &adw::Application) {
                     if !val.is_empty() {
                         if flag == "-crf" {
                             if vc_low.ends_with("_amf") {
-                                args.extend(["-rc".into(), "cqp".into(), "-qp_i".into(), val.clone(), "-qp_p".into(), val.clone()]);
-                                if vc_low.contains("264") || vc_low.contains("hevc") || vc_low.contains("265") { args.extend(["-qp_b".into(), val]); }
+                                if vc_low.contains("av1") {
+                                    let q_num = val.parse::<f64>().unwrap_or(24.0);
+                                    let av1_qp = if q_num <= 51.0 { (q_num * 5.0).round().clamp(0.0, 255.0) as u32 } else { q_num.round().clamp(0.0, 255.0) as u32 };
+                                    let q_str = av1_qp.to_string();
+                                    args.extend(["-rc".into(), "cqp".into(), "-qp_i".into(), q_str.clone(), "-qp_p".into(), q_str]);
+                                } else {
+                                    args.extend(["-rc".into(), "cqp".into(), "-qp_i".into(), val.clone(), "-qp_p".into(), val.clone()]);
+                                    if vc_low.contains("264") { args.extend(["-qp_b".into(), val]); }
+                                }
                             } else if vc_low.ends_with("_nvenc") {
                                 args.extend(["-cq".into(), val]);
                             } else if vc_low.ends_with("_vaapi") {
@@ -3326,7 +3339,7 @@ fn build_ui(app: &adw::Application) {
                                 args.insert(0, "-init_hw_device".into());
                                 args.extend(["-filter_hw_device".into(), "vk".into()]);
                             }
-                            let vk_fmt = if want_10bit && test_vulkan_10bit_works(&vc_low) { "format=p010,hwupload" } else { "format=nv12,hwupload" };
+                            let vk_fmt = if want_10bit && test_vulkan_10bit_works(&vc_low) { "format=p010,hwupload" } else if px_d.selected() == 0 { "format=nv12,hwupload" } else { "hwupload" };
                             merge_vf_chain(&mut args, Some(vk_fmt));
                         } else if vc_low.ends_with("_vaapi") {
                             if !ev_en.text().contains("-profile") && (vc_low.contains("hevc") || vc_low.contains("265")) {
@@ -3339,18 +3352,18 @@ fn build_ui(app: &adw::Application) {
                             if vaapi_zero_copy && hw_ch == 0 && !want_10bit {
                                 merge_vf_chain(&mut args, None);
                             } else {
-                                let vaapi_fmt = if hw_ch == 1 { "format=y210,hwupload" } else if hw_ch == 2 { "format=yuv444p,hwupload" } else if want_10bit { "format=p010,hwupload" } else { "format=nv12,hwupload" };
+                                let vaapi_fmt = if hw_ch == 1 { "format=y210,hwupload" } else if hw_ch == 2 { "format=yuv444p,hwupload" } else if want_10bit { "format=p010,hwupload" } else if px_d.selected() == 0 { "format=nv12,hwupload" } else { "hwupload" };
                                 merge_vf_chain(&mut args, Some(vaapi_fmt));
                             }
                         } else if vc_low.ends_with("_nvenc") {
                             if !ev_en.text().contains("-rc-lookahead") {
                                 args.extend(["-rc-lookahead".into(), "32".into()]);
                             }
-                        } else if vc_low.ends_with("_amf") {
-                            if !ev_en.text().contains("-preanalysis") {
+                        } else {
+                            if vc_low.ends_with("_amf") && !vc_low.contains("av1") && !ev_en.text().contains("-preanalysis") {
                                 args.extend(["-preanalysis".into(), "1".into()]);
                             }
-                        } else if vc_low != "h264_amf" {
+                            if vc_low != "h264_amf" {
                             if !ev_en.text().contains("-profile") {
                                 if vc_low.contains("hevc") || vc_low.contains("265") {
                                     if hw_ch > 0 { args.extend(["-profile:v".into(), "rext".into()]); }
@@ -3371,6 +3384,7 @@ fn build_ui(app: &adw::Application) {
                                     args.extend(["-pix_fmt".into(), pf_444.into()]);
                                 }
                                 else if want_10bit { args.extend(["-pix_fmt".into(), "p010le".into()]); }
+                            }
                             }
                         }
                     } else if !ev_en.text().contains("-pix_fmt") {
@@ -3603,10 +3617,10 @@ fn build_ui(app: &adw::Application) {
                     .filter(|p| !p.is_empty())
                     .collect();
                 let vk_10 = px_d.selected() == 1 || (px_d.selected() == 3 && is_source_10bit(&input));
-                let vk_fmt = if vk_10 && test_vulkan_10bit_works(&vc) { "format=p010,hwupload" } else { "format=nv12,hwupload" };
+                let vk_fmt = if vk_10 && test_vulkan_10bit_works(&vc) { "format=p010,hwupload" } else if px_d.selected() == 0 { "format=nv12,hwupload" } else { "hwupload" };
                 merged_vfs.push(vk_fmt.to_string());
             } else if cfg!(target_os = "linux") && vc.ends_with("_vaapi") && !vaapi_zero_copy && !merged_vfs.iter().any(|p| p.contains("hwupload")) {
-                let va_fmt = if px_d.selected() == 1 || (px_d.selected() == 3 && is_source_10bit(&input)) { "format=p010,hwupload" } else { "format=nv12,hwupload" };
+                let va_fmt = if px_d.selected() == 1 || (px_d.selected() == 3 && is_source_10bit(&input)) { "format=p010,hwupload" } else if px_d.selected() == 0 { "format=nv12,hwupload" } else { "hwupload" };
                 merged_vfs.push(va_fmt.to_string());
             }
             if !merged_vfs.is_empty() { args.extend(["-vf".into(), merged_vfs.join(",")]); }

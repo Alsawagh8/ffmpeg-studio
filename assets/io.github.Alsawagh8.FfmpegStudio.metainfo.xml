@@ -25,6 +25,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.5.8" date="2026-12-07">
+      <description>
+        <p>v0.5.8 restores batch image folder previews and GPU selection for frame merging, adds Zero-Copy GPU acceleration and Intel QSV 4:4:4 support, and improves smart RAM management.</p>
+      </description>
+    </release>
     <release version="0.5.7" date="2026-12-06">
       <description>
         <p>v0.5.7 fixes split-screen layout responsiveness (&lt;= 780px), improves audio encoder sorting and compatibility warnings, and refines dropdown menu readability.</p>

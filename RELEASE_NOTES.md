@@ -1,3 +1,15 @@
+## What's New in v0.5.9
+- **Full Vulkan Video Zero-Copy Pipeline:** Added hardware-accelerated Vulkan decoding (`-hwaccel vulkan -hwaccel_output_format vulkan`) paired directly with `h264_vulkan`, `hevc_vulkan`, and `av1_vulkan` encoders without CPU RAM roundtrips.
+- **Smart Multi-GPU Vulkan Detection:** Automatically prioritizes discrete GPUs for Vulkan decoding, filtering, and encoding, plus proper `-qp` rate control support.
+- **Vulkan GPU Filter Presets & Hybrid Pipeline:** Added one-click presets for `scale_vulkan` (4K/2K/1080p/720p), `libplacebo` (ultra-fast Vulkan HDR-to-SDR tone mapping), `nlmeans_vulkan` denoising, `bwdif_vulkan` deinterlacing, and `transpose_vulkan`, with automatic `hwdownload` support when paired with CPU encoders (`libx264`, `libsvtav1`, etc.).
+
+## ما الجديد في الإصدار v0.5.9
+- **مسار Vulkan المتكامل بدون نسخ للذاكرة (Zero-Copy):** تفعيل فك التشفير العتادي عبر Vulkan (`-hwaccel vulkan`) وربطه مباشرة بمرمّزات `h264_vulkan` و`hevc_vulkan` و`av1_vulkan` بأقصى سرعة دون إجهاد المعالج أو الرام.
+- **اكتشاف ذكي لكروت Vulkan وضبط الجودة (`-qp`):** اختيار كرت الشاشة المنفصل تلقائياً مع دعم ضبط الجودة `-qp` لمرمّزات Vulkan.
+- **قوالب فلاتر Vulkan الجاهزة والمسار الهجين:** إضافة فلاتر سريعة تعمل على كرت الشاشة (`scale_vulkan` لتغيير الدقة، `libplacebo` لتحويل HDR إلى SDR، `nlmeans_vulkan` لتنقية الضوضاء، `bwdif_vulkan` لإزالة التشابك، `transpose_vulkan` للتدوير) مع دعم دمجها تلقائياً مع المرمّزات البرمجية مثل `libx264` و`libsvtav1`.
+
+---
+
 ## What's New in v0.5.8
 
 - **Complete Images Studio Restoration & Workflow Polish:**

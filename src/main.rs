@@ -3676,8 +3676,9 @@ fn build_ui(app: &adw::Application) {
             let vk_zero_copy = vc_pre.ends_with("_vulkan") && (no_cpu_vf || only_vk_filters) && !want_10bit_pre && !is_source_10bit(&input) && hw_ch_pre == 0 && vk_can_hwdec;
             let vaapi_zero_copy = cfg!(target_os = "linux") && vc_pre.ends_with("_vaapi") && no_cpu_vf && !want_10bit_pre && !is_source_10bit(&input) && hw_ch_pre == 0 && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
             let nvenc_zero_copy = vc_pre.ends_with("_nvenc") && no_cpu_vf && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
+            let amf_use_vaapi = cfg!(target_os = "linux") && vc_pre.ends_with("_amf") && can_hw_decode_source(&input) && !eg.contains("-hwaccel") && !vf_en.text().contains("tonemap=") && !want_10bit_pre && !is_source_10bit(&input);
             let amf_hwdec = vc_pre.ends_with("_amf") && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
-            if cfg!(target_os = "linux") && (vc_pre.ends_with("_vaapi") || amf_hwdec) && !eg.contains("-vaapi_device") {
+            if cfg!(target_os = "linux") && (vc_pre.ends_with("_vaapi") || amf_use_vaapi) && !eg.contains("-vaapi_device") {
                 args.extend(["-vaapi_device".to_string(), detect_best_discrete_vaapi_device()]);
             }
             if vc_pre.ends_with("_vulkan") && !eg.contains("-init_hw_device") {
@@ -3938,8 +3939,13 @@ fn build_ui(app: &adw::Application) {
                                 args.extend(["-rc-lookahead".into(), "32".into()]);
                             }
                         } else {
-                            if vc_low.ends_with("_amf") && !vc_low.contains("av1") && !vc_low.contains("hevc") && !ev_en.text().contains("-preanalysis") {
-                                args.extend(["-preanalysis".into(), "1".into()]);
+                            if vc_low.ends_with("_amf") {
+                                if !vc_low.contains("av1") && !vc_low.contains("hevc") && !ev_en.text().contains("-preanalysis") {
+                                    args.extend(["-preanalysis".into(), "1".into()]);
+                                }
+                                if !ev_en.text().contains("-pix_fmt") && want_10bit && !vc_low.contains("264") {
+                                    args.extend(["-pix_fmt".into(), "p010le".into()]);
+                                }
                             }
                             if !vc_low.ends_with("_amf") {
                             if !ev_en.text().contains("-profile") {

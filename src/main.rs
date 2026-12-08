@@ -367,9 +367,9 @@ fn test_hw_10bit_works(codec: &str) -> bool {
     let mut cmd = new_std_cmd("ffmpeg");
     cmd.args(["-hide_banner", "-loglevel", "error"]);
     if cfg!(target_os = "linux") && c.ends_with("_vaapi") {
-        cmd.args(["-vaapi_device", &detect_best_discrete_vaapi_device(), "-f", "lavfi", "-i", "color=black:s=256x256:d=0.04", "-vf", "format=p010,hwupload", "-c:v", &c, "-f", "null", "-"]);
+        cmd.args(["-vaapi_device", &detect_best_discrete_vaapi_device(), "-f", "lavfi", "-i", "color=black:s=256x256:d=0.04", "-vf", "format=p010le,hwupload", "-c:v", &c, "-f", "null", "-"]);
     } else if c.ends_with("_vulkan") {
-        cmd.args(["-init_hw_device", "vulkan=vk:0", "-filter_hw_device", "vk", "-f", "lavfi", "-i", "color=black:s=256x256:d=0.04", "-vf", "format=p010,hwupload", "-c:v", &c, "-f", "null", "-"]);
+        cmd.args(["-init_hw_device", "vulkan=vk:0", "-filter_hw_device", "vk", "-f", "lavfi", "-i", "color=black:s=256x256:d=0.04", "-vf", "format=p010le,hwupload", "-c:v", &c, "-f", "null", "-"]);
     } else {
         cmd.args(["-f", "lavfi", "-i", "color=black:s=256x256:d=0.04", "-pix_fmt", "p010le", "-c:v", &c, "-f", "null", "-"]);
     }
@@ -2045,7 +2045,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.5.8")
+        .title("FFmpeg Studio v0.5.9")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -2093,7 +2093,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.5.8")
+                .version("0.5.9")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .website("https://github.com/Alsawagh8/ffmpeg-studio")
@@ -3673,7 +3673,7 @@ fn build_ui(app: &adw::Application) {
             let only_vk_filters = !vf_pre_text.is_empty() && has_vulkan_gpu_filter(&vf_pre_text)
                 && !(s_md.selected() == 1 && (!s_en.text().trim().is_empty() || tcs_d.borrow().iter().any(|c| c.is_active())));
             let vk_can_hwdec = test_vulkan_hwdec_works() && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
-            let vk_zero_copy = vc_pre.ends_with("_vulkan") && (no_cpu_vf || only_vk_filters) && hw_ch_pre == 0 && vk_can_hwdec;
+            let vk_zero_copy = vc_pre.ends_with("_vulkan") && (no_cpu_vf || only_vk_filters) && !want_10bit_pre && !is_source_10bit(&input) && hw_ch_pre == 0 && vk_can_hwdec;
             let vaapi_zero_copy = cfg!(target_os = "linux") && vc_pre.ends_with("_vaapi") && no_cpu_vf && !want_10bit_pre && !is_source_10bit(&input) && hw_ch_pre == 0 && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
             let nvenc_zero_copy = vc_pre.ends_with("_nvenc") && no_cpu_vf && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
             let amf_hwdec = vc_pre.ends_with("_amf") && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
@@ -3880,7 +3880,7 @@ fn build_ui(app: &adw::Application) {
                             }
                             if let Some(sfx) = suffix {
                                 parts = parts.into_iter()
-                                    .map(|p| p.replace("format=p010,hwupload", "").replace("format=nv12,hwupload", "").replace("hwupload", "").trim_matches(',').to_string())
+                                    .map(|p| p.replace("format=p010le,hwupload", "").replace("format=nv12,hwupload", "").replace("hwupload", "").trim_matches(',').to_string())
                                     .filter(|p| !p.is_empty())
                                     .collect();
                                 parts.push(sfx.to_string());
@@ -3898,13 +3898,7 @@ fn build_ui(app: &adw::Application) {
                             if !args.iter().any(|a| a == "-filter_hw_device") {
                                 args.extend(["-filter_hw_device".into(), "vk".into()]);
                             }
-                            let vk_fmt = if want_10bit && test_vulkan_10bit_works(&vc_low) {
-                                "format=p010|vulkan,hwupload"
-                            } else if px_d.selected() == 0 {
-                                "format=nv12|vulkan,hwupload"
-                            } else {
-                                "format=nv12|p010|vulkan,hwupload"
-                            };
+                            let vk_fmt = if (want_10bit || px_d.selected() == 1 || (px_d.selected() == 3 && is_source_10bit(&input))) && !vc_low.contains("264") { "format=p010le,hwupload" } else { "format=nv12,hwupload" };
                             if has_vulkan_gpu_filter(&vf_text) {
                                 let mut existing_parts: Vec<String> = Vec::new();
                                 let mut idx = 0;
@@ -3936,7 +3930,7 @@ fn build_ui(app: &adw::Application) {
                             if vaapi_zero_copy && hw_ch == 0 && !want_10bit {
                                 merge_vf_chain(&mut args, None);
                             } else {
-                                let vaapi_fmt = if hw_ch == 1 { "format=y210,hwupload" } else if hw_ch == 2 { "format=yuv444p,hwupload" } else if want_10bit { "format=p010,hwupload" } else if px_d.selected() == 0 { "format=nv12,hwupload" } else { "hwupload" };
+                                let vaapi_fmt = if hw_ch == 1 { "format=y210,hwupload" } else if hw_ch == 2 { "format=yuv444p,hwupload" } else if want_10bit { "format=p010le,hwupload" } else if px_d.selected() == 0 { "format=nv12,hwupload" } else { "hwupload" };
                                 merge_vf_chain(&mut args, Some(vaapi_fmt));
                             }
                         } else if vc_low.ends_with("_nvenc") {
@@ -3977,7 +3971,7 @@ fn build_ui(app: &adw::Application) {
                                 args.extend(["-filter_hw_device".into(), "vk".into()]);
                             }
                             let cpu_vk_hwdec = vk_can_hwdec;
-                            let up_fmt = if want_10bit { "format=p010,hwupload" } else { "format=nv12,hwupload" };
+                            let up_fmt = if want_10bit { "format=p010le,hwupload" } else { "format=nv12,hwupload" };
                             let down_fmt = if want_10bit { "hwdownload,format=p010le" } else { "hwdownload,format=nv12" };
                             let mut existing_parts: Vec<String> = Vec::new();
                             let mut idx = 0;
@@ -4232,7 +4226,7 @@ fn build_ui(app: &adw::Application) {
                         .replace("format=p010|vulkan,hwupload", "")
                         .replace("format=nv12|vulkan,hwupload", "")
                         .replace("format=nv12|p010|vulkan,hwupload", "")
-                        .replace("format=p010,hwupload", "")
+                        .replace("format=p010le,hwupload", "")
                         .replace("format=nv12,hwupload", "")
                         .replace("hwupload", "")
                         .trim_matches(',')
@@ -4240,13 +4234,7 @@ fn build_ui(app: &adw::Application) {
                     .filter(|p| !p.is_empty())
                     .collect();
                 let vk_10 = px_d.selected() == 1 || (px_d.selected() == 3 && is_source_10bit(&input));
-                let vk_fmt = if vk_10 && test_vulkan_10bit_works(&vc) {
-                    "format=p010|vulkan,hwupload"
-                } else if px_d.selected() == 0 {
-                    "format=nv12|vulkan,hwupload"
-                } else {
-                    "format=nv12|p010|vulkan,hwupload"
-                };
+                let vk_fmt = if (px_d.selected() == 1 || (px_d.selected() == 3 && is_source_10bit(&input))) && !vc.to_lowercase().contains("264") { "format=p010le,hwupload" } else { "format=nv12,hwupload" };
                 let joined_check = merged_vfs.join(",");
                 if has_vulkan_gpu_filter(&joined_check) {
                     merged_vfs.insert(0, vk_fmt.to_string());
@@ -4256,7 +4244,7 @@ fn build_ui(app: &adw::Application) {
                     merged_vfs.push(vk_fmt.to_string());
                 }
             } else if cfg!(target_os = "linux") && vc.ends_with("_vaapi") && !vaapi_zero_copy && !merged_vfs.iter().any(|p| p.contains("hwupload")) {
-                let va_fmt = if px_d.selected() == 1 || (px_d.selected() == 3 && is_source_10bit(&input)) { "format=p010,hwupload" } else if px_d.selected() == 0 { "format=nv12,hwupload" } else { "hwupload" };
+                let va_fmt = if px_d.selected() == 1 || (px_d.selected() == 3 && is_source_10bit(&input)) { "format=p010le,hwupload" } else if px_d.selected() == 0 { "format=nv12,hwupload" } else { "hwupload" };
                 merged_vfs.push(va_fmt.to_string());
             }
             if !merged_vfs.is_empty() { args.extend(["-vf".into(), merged_vfs.join(",")]); }

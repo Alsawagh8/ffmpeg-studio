@@ -3898,12 +3898,14 @@ fn build_ui(app: &adw::Application) {
                             if !args.iter().any(|a| a == "-filter_hw_device") {
                                 args.extend(["-filter_hw_device".into(), "vk".into()]);
                             }
-                            let vk_fmt = if want_10bit && test_vulkan_10bit_works(&vc_low) { "format=p010,hwupload" } else if px_d.selected() == 0 { "format=nv12,hwupload" } else { "hwupload" };
-                            if vk_zero_copy {
-                                // الإطارات أصلاً في ذاكرة Vulkan، لا نضيف hwupload
-                                merge_vf_chain(&mut args, None);
-                            } else if has_vulkan_gpu_filter(&vf_text) {
-                                // رفع الإطارات إلى ذاكرة Vulkan قبل فلاتر Vulkan/libplacebo
+                            let vk_fmt = if want_10bit && test_vulkan_10bit_works(&vc_low) {
+                                "format=p010|vulkan,hwupload"
+                            } else if px_d.selected() == 0 {
+                                "format=nv12|vulkan,hwupload"
+                            } else {
+                                "format=nv12|p010|vulkan,hwupload"
+                            };
+                            if has_vulkan_gpu_filter(&vf_text) {
                                 let mut existing_parts: Vec<String> = Vec::new();
                                 let mut idx = 0;
                                 while idx < args.len() {
@@ -3918,6 +3920,8 @@ fn build_ui(app: &adw::Application) {
                                 let mut full_chain = vec![vk_fmt.to_string()];
                                 full_chain.extend(existing_parts);
                                 args.extend(["-vf".into(), full_chain.join(",")]);
+                            } else if vk_zero_copy {
+                                merge_vf_chain(&mut args, None);
                             } else {
                                 merge_vf_chain(&mut args, Some(vk_fmt));
                             }
@@ -4216,17 +4220,41 @@ fn build_ui(app: &adw::Application) {
             merged_vfs.extend(vfs);
             if vc.ends_with("_vulkan") {
                 if !args.iter().any(|x| x == "-init_hw_device") {
-                    args.insert(0, "vulkan=vk:0".into());
+                    let vk_dev = detect_best_vulkan_device();
+                    args.insert(0, format!("vulkan=vk:{}", vk_dev));
                     args.insert(0, "-init_hw_device".into());
+                }
+                if !args.iter().any(|x| x == "-filter_hw_device") {
                     args.extend(["-filter_hw_device".into(), "vk".into()]);
                 }
                 merged_vfs = merged_vfs.into_iter()
-                    .map(|p| p.replace("format=p010,hwupload", "").replace("format=nv12,hwupload", "").replace("hwupload", "").trim_matches(',').to_string())
+                    .map(|p| p
+                        .replace("format=p010|vulkan,hwupload", "")
+                        .replace("format=nv12|vulkan,hwupload", "")
+                        .replace("format=nv12|p010|vulkan,hwupload", "")
+                        .replace("format=p010,hwupload", "")
+                        .replace("format=nv12,hwupload", "")
+                        .replace("hwupload", "")
+                        .trim_matches(',')
+                        .to_string())
                     .filter(|p| !p.is_empty())
                     .collect();
                 let vk_10 = px_d.selected() == 1 || (px_d.selected() == 3 && is_source_10bit(&input));
-                let vk_fmt = if vk_10 && test_vulkan_10bit_works(&vc) { "format=p010,hwupload" } else if px_d.selected() == 0 { "format=nv12,hwupload" } else { "hwupload" };
-                merged_vfs.push(vk_fmt.to_string());
+                let vk_fmt = if vk_10 && test_vulkan_10bit_works(&vc) {
+                    "format=p010|vulkan,hwupload"
+                } else if px_d.selected() == 0 {
+                    "format=nv12|vulkan,hwupload"
+                } else {
+                    "format=nv12|p010|vulkan,hwupload"
+                };
+                let joined_check = merged_vfs.join(",");
+                if has_vulkan_gpu_filter(&joined_check) {
+                    merged_vfs.insert(0, vk_fmt.to_string());
+                } else if !merged_vfs.is_empty() {
+                    merged_vfs.push(vk_fmt.to_string());
+                } else if !vk_zero_copy {
+                    merged_vfs.push(vk_fmt.to_string());
+                }
             } else if cfg!(target_os = "linux") && vc.ends_with("_vaapi") && !vaapi_zero_copy && !merged_vfs.iter().any(|p| p.contains("hwupload")) {
                 let va_fmt = if px_d.selected() == 1 || (px_d.selected() == 3 && is_source_10bit(&input)) { "format=p010,hwupload" } else if px_d.selected() == 0 { "format=nv12,hwupload" } else { "hwupload" };
                 merged_vfs.push(va_fmt.to_string());

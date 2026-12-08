@@ -250,28 +250,59 @@ fn detect_cpu_assist_hwaccel_args(input: &str, has_qsv: bool) -> Vec<String> {
 }
 
 fn detect_best_vulkan_device() -> String {
-    if let Ok(entries) = std::fs::read_dir("/sys/class/drm") {
-        let mut cards: Vec<(u8, String)> = Vec::new();
-        for e in entries.flatten() {
-            let name = e.file_name().to_string_lossy().to_string();
-            if name.starts_with("card") && !name.contains('-') {
-                if let Ok(idx) = name.trim_start_matches("card").parse::<usize>() {
-                    let vendor = std::fs::read_to_string(format!("/sys/class/drm/{}/device/vendor", name))
-                        .unwrap_or_default().trim().to_lowercase();
-                    let boot_vga = std::fs::read_to_string(format!("/sys/class/drm/{}/device/boot_vga", name))
-                        .unwrap_or_default().trim().to_string();
-                    // الأولوية للكرت المنفصل (boot_vga == "0") على المدمج
-                    let priority = if boot_vga == "0" && (vendor == "0x10de" || vendor == "0x1002" || vendor == "0x8086") { 0 } else { 1 };
-                    cards.push((priority, idx.to_string()));
-                }
+    static VK_DEV: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    VK_DEV.get_or_init(|| {
+        for idx in ["0", "1", "2"] {
+            let ok = new_std_cmd("ffmpeg")
+                .args([
+                    "-hide_banner", "-loglevel", "error",
+                    "-init_hw_device", &format!("vulkan=vk:{}", idx),
+                    "-filter_hw_device", "vk",
+                    "-f", "lavfi", "-i", "color=black:s=256x256:d=0.04",
+                    "-vf", "format=nv12,hwupload",
+                    "-c:v", "h264_vulkan", "-f", "null", "-",
+                ])
+                .output()
+                .map(|o| o.status.success())
+                .unwrap_or(false);
+            if ok {
+                return idx.to_string();
             }
         }
-        cards.sort_by_key(|k| (k.0, k.1.parse::<usize>().unwrap_or(99)));
-        if let Some((_, best_idx)) = cards.first() {
-            return best_idx.clone();
-        }
-    }
-    "0".to_string()
+        "0".to_string()
+    }).clone()
+}
+
+fn test_vulkan_hwdec_works() -> bool {
+    static VK_DEC_OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *VK_DEC_OK.get_or_init(|| {
+        let dev = detect_best_vulkan_device();
+        let tmp = std::env::temp_dir().join("ffmpeg_studio_vk_dec_probe.mp4");
+        let gen_ok = new_std_cmd("ffmpeg")
+            .args([
+                "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", "color=black:s=256x256:d=0.04",
+                "-c:v", "libx264", "-preset", "ultrafast",
+                tmp.to_str().unwrap_or("/tmp/ffmpeg_studio_vk_dec_probe.mp4"),
+            ])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        if !gen_ok { return false; }
+        let dec_ok = new_std_cmd("ffmpeg")
+            .args([
+                "-hide_banner", "-loglevel", "error",
+                "-init_hw_device", &format!("vulkan=vk:{}", dev),
+                "-hwaccel", "vulkan", "-hwaccel_output_format", "vulkan",
+                "-i", tmp.to_str().unwrap_or("/tmp/ffmpeg_studio_vk_dec_probe.mp4"),
+                "-f", "null", "-",
+            ])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        let _ = std::fs::remove_file(&tmp);
+        dec_ok
+    })
 }
 
 fn has_vulkan_gpu_filter(vf: &str) -> bool {
@@ -3641,7 +3672,8 @@ fn build_ui(app: &adw::Application) {
             let vf_pre_text = vf_en.text().trim().to_string();
             let only_vk_filters = !vf_pre_text.is_empty() && has_vulkan_gpu_filter(&vf_pre_text)
                 && !(s_md.selected() == 1 && (!s_en.text().trim().is_empty() || tcs_d.borrow().iter().any(|c| c.is_active())));
-            let vk_zero_copy = vc_pre.ends_with("_vulkan") && (no_cpu_vf || only_vk_filters) && hw_ch_pre == 0 && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
+            let vk_can_hwdec = test_vulkan_hwdec_works() && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
+            let vk_zero_copy = vc_pre.ends_with("_vulkan") && (no_cpu_vf || only_vk_filters) && hw_ch_pre == 0 && vk_can_hwdec;
             let vaapi_zero_copy = cfg!(target_os = "linux") && vc_pre.ends_with("_vaapi") && no_cpu_vf && !want_10bit_pre && !is_source_10bit(&input) && hw_ch_pre == 0 && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
             let nvenc_zero_copy = vc_pre.ends_with("_nvenc") && no_cpu_vf && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
             let amf_hwdec = vc_pre.ends_with("_amf") && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
@@ -3653,7 +3685,7 @@ fn build_ui(app: &adw::Application) {
                 args.extend(["-init_hw_device".to_string(), format!("vulkan=vk:{}", vk_dev)]);
                 if vk_zero_copy {
                     args.extend(["-hwaccel".to_string(), "vulkan".to_string(), "-hwaccel_output_format".to_string(), "vulkan".to_string()]);
-                } else if can_hw_decode_source(&input) && !eg.contains("-hwaccel") {
+                } else if vk_can_hwdec {
                     args.extend(["-hwaccel".to_string(), "vulkan".to_string()]);
                 }
             }
@@ -3690,7 +3722,7 @@ fn build_ui(app: &adw::Application) {
             } else if is_cpu_enc && has_vulkan_gpu_filter(&vf_pre_text) && !eg.contains("-init_hw_device") {
                 let vk_dev = detect_best_vulkan_device();
                 args.extend(["-init_hw_device".to_string(), format!("vulkan=vk:{}", vk_dev)]);
-                if can_hw_decode_source(&input) && !eg.contains("-hwaccel") {
+                if vk_can_hwdec {
                     args.extend(["-hwaccel".to_string(), "vulkan".to_string(), "-hwaccel_output_format".to_string(), "vulkan".to_string()]);
                 }
             } else if is_cpu_enc && !eg.contains("-hwaccel") {
@@ -3940,7 +3972,7 @@ fn build_ui(app: &adw::Application) {
                             if !args.iter().any(|a| a == "-filter_hw_device") {
                                 args.extend(["-filter_hw_device".into(), "vk".into()]);
                             }
-                            let cpu_vk_hwdec = can_hw_decode_source(&input) && !eg.contains("-hwaccel");
+                            let cpu_vk_hwdec = vk_can_hwdec;
                             let up_fmt = if want_10bit { "format=p010,hwupload" } else { "format=nv12,hwupload" };
                             let down_fmt = if want_10bit { "hwdownload,format=p010le" } else { "hwdownload,format=nv12" };
                             let mut existing_parts: Vec<String> = Vec::new();

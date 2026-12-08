@@ -3672,16 +3672,15 @@ fn build_ui(app: &adw::Application) {
             let vf_pre_text = vf_en.text().trim().to_string();
             let only_vk_filters = !vf_pre_text.is_empty() && has_vulkan_gpu_filter(&vf_pre_text)
                 && !(s_md.selected() == 1 && (!s_en.text().trim().is_empty() || tcs_d.borrow().iter().any(|c| c.is_active())));
-            let vk_can_hwdec = test_vulkan_hwdec_works() && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
-            let vk_zero_copy = vc_pre.ends_with("_vulkan") && (no_cpu_vf || only_vk_filters) && !want_10bit_pre && !is_source_10bit(&input) && hw_ch_pre == 0 && vk_can_hwdec;
+            let is_vk_enc = vc_pre.ends_with("_vulkan");
+            let vk_can_hwdec = is_vk_enc && test_vulkan_hwdec_works() && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
+            let vk_zero_copy = is_vk_enc && (no_cpu_vf || only_vk_filters) && !want_10bit_pre && !is_source_10bit(&input) && hw_ch_pre == 0 && vk_can_hwdec;
             let vaapi_zero_copy = cfg!(target_os = "linux") && vc_pre.ends_with("_vaapi") && no_cpu_vf && !want_10bit_pre && !is_source_10bit(&input) && hw_ch_pre == 0 && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
             let nvenc_zero_copy = vc_pre.ends_with("_nvenc") && no_cpu_vf && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
-            let amf_use_vaapi = cfg!(target_os = "linux") && vc_pre.ends_with("_amf") && can_hw_decode_source(&input) && !eg.contains("-hwaccel") && !vf_en.text().contains("tonemap=") && !want_10bit_pre && !is_source_10bit(&input);
-            let amf_hwdec = vc_pre.ends_with("_amf") && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
-            if cfg!(target_os = "linux") && (vc_pre.ends_with("_vaapi") || amf_use_vaapi) && !eg.contains("-vaapi_device") {
+            if cfg!(target_os = "linux") && vc_pre.ends_with("_vaapi") && !eg.contains("-vaapi_device") {
                 args.extend(["-vaapi_device".to_string(), detect_best_discrete_vaapi_device()]);
             }
-            if vc_pre.ends_with("_vulkan") && !eg.contains("-init_hw_device") {
+            if is_vk_enc && !eg.contains("-init_hw_device") {
                 let vk_dev = detect_best_vulkan_device();
                 args.extend(["-init_hw_device".to_string(), format!("vulkan=vk:{}", vk_dev)]);
                 if vk_zero_copy {
@@ -3689,8 +3688,7 @@ fn build_ui(app: &adw::Application) {
                 } else if vk_can_hwdec {
                     args.extend(["-hwaccel".to_string(), "vulkan".to_string()]);
                 }
-            }
-            if vaapi_zero_copy {
+            } else if vaapi_zero_copy {
                 args.extend(["-hwaccel".to_string(), "vaapi".to_string(), "-hwaccel_output_format".to_string(), "vaapi".to_string()]);
             } else if cfg!(target_os = "linux") && vc_pre.ends_with("_vaapi") && can_hw_decode_source(&input) && !eg.contains("-hwaccel") {
                 let va_out = if is_source_10bit(&input) { "p010le" } else { "nv12" };
@@ -3708,24 +3706,13 @@ fn build_ui(app: &adw::Application) {
                     let qsv_out = if is_source_10bit(&input) { "p010le" } else { "nv12" };
                     args.extend(["-hwaccel".to_string(), "qsv".to_string(), "-hwaccel_output_format".to_string(), qsv_out.to_string()]);
                 }
-            } else if amf_hwdec {
-                if cfg!(target_os = "linux") && !vf_en.text().contains("tonemap=") {
-                    if px_d.selected() == 0 && !is_source_10bit(&input) {
-                        args.extend(["-hwaccel".to_string(), "vaapi".to_string(), "-hwaccel_output_format".to_string(), "nv12".to_string()]);
-                    } else if want_10bit_pre || is_source_10bit(&input) {
-                        // Avoid slow VAAPI->RAM->AMF 10-bit readback copy; let native decode feed AMF directly
-                    } else {
-                        args.extend(["-hwaccel".to_string(), "vaapi".to_string()]);
-                    }
-                } else if cfg!(target_os = "windows") && !vf_en.text().contains("tonemap=") {
+            } else if vc_pre.ends_with("_amf") && can_hw_decode_source(&input) && !eg.contains("-hwaccel") {
+                if cfg!(target_os = "windows") && !vf_en.text().contains("tonemap=") {
                     args.extend(["-hwaccel".to_string(), "d3d11va".to_string()]);
                 }
             } else if is_cpu_enc && has_vulkan_gpu_filter(&vf_pre_text) && !eg.contains("-init_hw_device") {
                 let vk_dev = detect_best_vulkan_device();
                 args.extend(["-init_hw_device".to_string(), format!("vulkan=vk:{}", vk_dev)]);
-                if vk_can_hwdec {
-                    args.extend(["-hwaccel".to_string(), "vulkan".to_string(), "-hwaccel_output_format".to_string(), "vulkan".to_string()]);
-                }
             } else if is_cpu_enc && !eg.contains("-hwaccel") {
                 args.extend(detect_cpu_assist_hwaccel_args(&input, has_qsv));
             }
@@ -3976,7 +3963,7 @@ fn build_ui(app: &adw::Application) {
                             if !args.iter().any(|a| a == "-filter_hw_device") {
                                 args.extend(["-filter_hw_device".into(), "vk".into()]);
                             }
-                            let cpu_vk_hwdec = vk_can_hwdec;
+                            let cpu_vk_hwdec = false;
                             let up_fmt = if want_10bit { "format=p010le,hwupload" } else { "format=nv12,hwupload" };
                             let down_fmt = if want_10bit { "hwdownload,format=p010le" } else { "hwdownload,format=nv12" };
                             let mut existing_parts: Vec<String> = Vec::new();

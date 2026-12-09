@@ -9,7 +9,7 @@ license=('GPL-3.0-or-later')
 depends=('gtk4' 'libadwaita' 'ffmpeg')
 makedepends=('cargo' 'git')
 source=("$pkgname-$pkgver.tar.gz::https://github.com/Alsawagh8/ffmpeg-studio/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('e3372e76886fcae5fa9754ecd6f521a606f75dba53832a0ae0dae77432d8075c')
+sha256sums=('e065299c71d9acb2da0251d0ea739d48e83dccd4bff207f2cb8f29ec3b5cc416')
 
 build() {
     cd "$srcdir/ffmpeg-studio-$pkgver"

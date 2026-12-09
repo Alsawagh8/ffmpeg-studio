@@ -2054,7 +2054,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.5.9")
+        .title("FFmpeg Studio v0.5.10")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -2102,7 +2102,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.5.9")
+                .version("0.5.10")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .website("https://github.com/Alsawagh8/ffmpeg-studio")
@@ -3682,7 +3682,7 @@ fn build_ui(app: &adw::Application) {
             let only_vk_filters = !vf_pre_text.is_empty() && has_vulkan_gpu_filter(&vf_pre_text)
                 && !(s_md.selected() == 1 && (!s_en.text().trim().is_empty() || tcs_d.borrow().iter().any(|c| c.is_active())));
             let is_vk_enc = vc_pre.ends_with("_vulkan");
-            let vk_can_hwdec = is_vk_enc && !vf_pre_text.to_lowercase().contains("libplacebo") && test_vulkan_hwdec_works() && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
+            let vk_can_hwdec = is_vk_enc && (no_cpu_vf || (only_vk_filters && !vf_pre_text.to_lowercase().contains("libplacebo"))) && test_vulkan_hwdec_works() && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
             let has_placebo = is_vk_enc && vf_pre_text.to_lowercase().contains("libplacebo");
     let vk_zero_copy = is_vk_enc && (no_cpu_vf || (only_vk_filters && !has_placebo)) && !want_10bit_pre && !is_source_10bit(&input) && hw_ch_pre == 0 && vk_can_hwdec;
             let vaapi_zero_copy = cfg!(target_os = "linux") && vc_pre.ends_with("_vaapi") && no_cpu_vf && !want_10bit_pre && !is_source_10bit(&input) && hw_ch_pre == 0 && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
@@ -5605,7 +5605,7 @@ fn build_ui(app: &adw::Application) {
             let err_str = stderr_handle.join().unwrap_or_default();
 
             match wait_res {
-                Some(Ok(status)) if status.success() => {
+                Some(Ok(status)) if status.success() || (!wc_thread.load(std::sync::atomic::Ordering::SeqCst) && err_str.contains("muxing overhead:")) => {
                     let msg = if wc_thread.load(std::sync::atomic::Ordering::SeqCst) { if is_arabic_system() { "تم إيقاف التحويل (Exiting normally, received 'q') — تم حفظ الجزء المحوّل بنجاح." } else { "Exiting normally, received quit ('q') — Partial output saved cleanly." } } else if is_arabic_system() { "✅ اكتمل التحويل بنجاح!" } else { "✅ Encoding completed successfully!" }; let _ = tx.send(ProgressMsg::Done(Ok(msg.to_string())));
                 }
                 Some(Ok(_)) => {

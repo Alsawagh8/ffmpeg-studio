@@ -872,6 +872,7 @@ enum PresetMode {
     Rav1eSpeed,
     VaapiCompression,
     QsvPreset,
+    VulkanUsage,
 }
 
 fn detect_preset_mode(codec: &str) -> PresetMode {
@@ -889,6 +890,8 @@ fn detect_preset_mode(codec: &str) -> PresetMode {
         PresetMode::VaapiCompression
     } else if c.contains("nvenc") {
         PresetMode::Nvenc
+    } else if c.ends_with("_vulkan") {
+        PresetMode::VulkanUsage
     } else if c.contains("_amf") {
         PresetMode::AmfQuality
     } else if c.contains("vpx") || c.contains("aom") {
@@ -935,6 +938,12 @@ fn preset_options_for_mode(mode: &PresetMode) -> Vec<&'static str> {
             "p5",
             "p6",
             (if is_arabic_system() { "p7 (أعلى جودة)" } else { "p7 (Best Quality)" }),
+        ],
+        PresetMode::VulkanUsage => vec![
+            (if is_arabic_system() { "افتراضي" } else { "Default" }),
+            (if is_arabic_system() { "transcode (الأسرع)" } else { "transcode (Fastest)" }),
+            (if is_arabic_system() { "record (متوازن)" } else { "record (Balanced)" }),
+            (if is_arabic_system() { "hq (أعلى جودة)" } else { "hq (Best Quality)" }),
         ],
         PresetMode::AmfQuality => vec![
             (if is_arabic_system() { "افتراضي" } else { "Default" }),
@@ -3815,6 +3824,7 @@ fn build_ui(app: &adw::Application) {
                             PresetMode::CpuUsed => args.extend(["-cpu-used".to_string(), p_val]),
                             PresetMode::Rav1eSpeed => args.extend(["-speed".to_string(), p_val]),
                             PresetMode::AmfQuality => args.extend(["-quality".to_string(), p_val]),
+                            PresetMode::VulkanUsage => args.extend(["-usage".to_string(), p_val]),
                             PresetMode::VaapiCompression => args.extend(["-compression_level".to_string(), p_val]),
                             PresetMode::None => {}
                             _ => args.extend(["-preset".to_string(), p_val]),
@@ -4703,6 +4713,10 @@ fn build_ui(app: &adw::Application) {
             PresetMode::VaapiCompression => {
                 p_dd_preset.set_sensitive(true);
                 p_lbl_preset.set_text((if is_arabic_system() { "مستوى الضغط (-compression_level لـ VAAPI):" } else { "Compression Level (-compression_level for VAAPI):" }));
+            }
+            PresetMode::VulkanUsage => {
+                p_dd_preset.set_sensitive(true);
+                p_lbl_preset.set_text((if is_arabic_system() { "وضع السرعة/الجودة (-usage لـ Vulkan):" } else { "Encoding Usage (-usage for Vulkan):" }));
             }
             PresetMode::AmfQuality => {
                 p_dd_preset.set_sensitive(true);

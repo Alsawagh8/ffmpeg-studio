@@ -3765,14 +3765,7 @@ fn build_ui(app: &adw::Application) {
                                     if vc_low.contains("264") { args.extend(["-qp_b".into(), val]); }
                                 }
                             } else if vc_low.ends_with("_vulkan") {
-                            if !args.iter().any(|a| a == "-init_hw_device") && !ev_en.text().contains("-init_hw_device") {
-                                let vk_dev = detect_best_vulkan_device();
-                                args.insert(0, format!("vulkan=vk:{}", vk_dev));
-                                args.insert(0, "-init_hw_device".into());
-                            }
-                            if !args.iter().any(|a| a == "-filter_hw_device") {
-                                args.extend(["-filter_hw_device".into(), "vk".into()]);
-                            }
+                                args.extend(["-qp".into(), val]);
                         } else if vc_low.ends_with("_nvenc") {
                                 args.extend(["-cq".into(), val]);
                             } else if vc_low == "vp9_vaapi" {

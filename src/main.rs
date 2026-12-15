@@ -3926,8 +3926,15 @@ fn build_ui(app: &adw::Application) {
                                 }
                                 let mut full_chain: Vec<String> = Vec::new();
                                 if is_placebo {
+                                    let up_fmt = if is_source_10bit(&input) || want_10bit { "format=p010le,hwupload" } else { "format=nv12,hwupload" };
+                                    full_chain.push(up_fmt.to_string());
+                                    for item in existing_parts.iter_mut() {
+                                        if let Some(pos) = item.find("libplacebo=") {
+                                            let end = item[pos..].find(',').map(|i| pos + i).unwrap_or(item.len());
+                                            item.insert_str(end, &format!(":format={}", out_pf));
+                                        }
+                                    }
                                     full_chain.extend(existing_parts);
-                                    full_chain.push(format!("format={},hwupload", out_pf));
                                 } else {
                                     let up_fmt = if is_source_10bit(&input) || want_10bit { "format=p010le,hwupload" } else { "format=nv12,hwupload" };
                                     full_chain.push(up_fmt.to_string());

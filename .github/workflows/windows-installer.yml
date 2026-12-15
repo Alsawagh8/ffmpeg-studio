@@ -29,6 +29,7 @@ jobs:
             mingw-w64-ucrt-x86_64-librsvg
             mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-python-pillow
+            mingw-w64-ucrt-x86_64-ntldd
       - name: Generate Standard Windows ICO & Build Binary in MSYS2
         shell: msys2 {0}
         run: |
@@ -43,9 +44,12 @@ jobs:
           cp /ucrt64/bin/ffmpeg.exe FFmpeg-Studio-Windows/
           cp /ucrt64/bin/ffprobe.exe FFmpeg-Studio-Windows/
           for bin in target/release/ffmpeg-gui.exe /ucrt64/bin/ffmpeg.exe /ucrt64/bin/ffprobe.exe; do
-            ldd "$bin" | grep -i '/ucrt64/bin/' | awk '{print $3}' | xargs -r -I{} cp -u "{}" FFmpeg-Studio-Windows/
+            ntldd -R "$bin" | grep -i 'ucrt64' | awk '{print $3}' | tr '\\' '/' | while read -r dll; do
+              [ -f "$dll" ] && cp -n "$dll" FFmpeg-Studio-Windows/
+            done
           done
-          cp -u /ucrt64/bin/*.dll FFmpeg-Studio-Windows/ 2>/dev/null || true
+          cp -n /ucrt64/bin/libcurl*.dll /ucrt64/bin/libnghttp*.dll /ucrt64/bin/libpsl*.dll /ucrt64/bin/libssh2*.dll /ucrt64/bin/libbrotli*.dll FFmpeg-Studio-Windows/ 2>/dev/null || true
+          ls -lh FFmpeg-Studio-Windows/libcurl* || true
           cp /ucrt64/share/glib-2.0/schemas/gschemas.compiled FFmpeg-Studio-Windows/share/glib-2.0/schemas/ 2>/dev/null || true
           cp -r /ucrt64/share/icons/Adwaita FFmpeg-Studio-Windows/share/icons/ 2>/dev/null || true
           cp -r /ucrt64/share/icons/hicolor/* FFmpeg-Studio-Windows/share/icons/hicolor/ 2>/dev/null || true

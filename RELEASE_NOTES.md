@@ -1,3 +1,13 @@
+## What's New in v0.6.1
+- **Fixed Dolby Vision & 10-bit Vulkan Tone Mapping (`libplacebo`):** Added `apply_dolbyvision=0` to the Vulkan `libplacebo` HDR-to-SDR preset and restricted 10-bit Vulkan hardware decoding to avoid color corruption on AMD GPUs and `Function not implemented` errors on Dolby Vision sources.
+- **Complete Windows Runtime DLL Bundling:** Bundled all recursive UCRT64 runtime dependencies (`libcurl-4.dll`, etc.) into both Windows Installer and Portable packages.
+
+## ما الجديد في الإصدار v0.6.1
+- **إصلاح تحويل أفلام Dolby Vision و 10-bit مع Vulkan:** إضافة `apply_dolbyvision=0` لفلتر `libplacebo` وتصحيح مسار فك تشفير 10-بت على كروت AMD لمنع خطأ `Function not implemented` وتشوه الألوان.
+- **تضمين مكتبات التشغيل الكاملة لويندوز:** تضمين جميع ملفات التشغيل المطلوبة (بما فيها `libcurl-4.dll`) في نسخة التثبيت والنسخة المحمولة.
+
+---
+
 ## What's New in v0.6.0
 - **Quick Audio Extraction from Video:** Added a dedicated **Extract Audio** button right next to the Audio Codec selector in the Audio tab, supporting one-click lossless extraction (`Copy / MKA`) as well as high-quality `MP3 (320kbps)`, `AAC (256kbps)`, `FLAC`, and `WAV` with automatic multi-track selection support.
 - **Installer & Build Pipelines Updated:** Windows, Flatpak, and AppImage pipelines automatically bundle the latest FFmpeg release.

@@ -320,6 +320,7 @@ fn is_known_hw_encoder(name: &str) -> bool {
 }
 
 fn test_hw_encoder_works(name: &str) -> bool {
+    if cfg!(target_os = "windows") && name.ends_with("_vulkan") { return false; }
     let mut cmd = new_std_cmd("ffmpeg");
     cmd.args(["-hide_banner", "-loglevel", "error"]);
     if cfg!(target_os = "linux") && name.ends_with("_vaapi") {
@@ -1782,7 +1783,7 @@ fn build_quick_presets_box(vf_entry: &Entry, pix_dd: &DropDown) -> Box {
             "مساحة ألوان 4K UHD (BT.2020) -> colorspace=all=bt2020:iall=bt709:fast=1",
             "تحويل دقيق إلى BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv",
             "تحويل إلى HDR10 القياسي (BT.2020 PQ الافتراضي) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100",
-            "تحويل HDR إلى SDR طبيعي -> zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL",
+            "تحويل HDR إلى SDR طبيعي -> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL",
             "تحويل HDR إلى SDR عبر كرت الشاشة (Vulkan libplacebo) -> libplacebo=tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:apply_dolbyvision=0,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL",
             "نطاق لوني كامل (Full Range) -> scale=in_range=limited:out_range=full",
             "زيادة تشبع الألوان والتباين -> eq=contrast=1.08:saturation=1.20:brightness=0.02",
@@ -1795,7 +1796,7 @@ fn build_quick_presets_box(vf_entry: &Entry, pix_dd: &DropDown) -> Box {
             "4K UHD Color Space (BT.2020) -> colorspace=all=bt2020:iall=bt709:fast=1",
             "Precision BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv",
             "HDR10 Standard (BT.2020 PQ Default) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100",
-            "HDR to Natural SDR (Tonemap Hable) -> zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL",
+            "HDR to Natural SDR (Tonemap Hable) -> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL",
             "HDR to SDR GPU Tone Mapping (Vulkan libplacebo) -> libplacebo=tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:apply_dolbyvision=0,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL",
             "Full Color Range (0-255) -> scale=in_range=limited:out_range=full",
             "Boost Saturation & Contrast -> eq=contrast=1.08:saturation=1.20:brightness=0.02",
@@ -4371,7 +4372,10 @@ fn build_ui(app: &adw::Application) {
                     if sm == 2 && !sp.is_empty() { args.extend(["-map".into(), "1:0".into()]); }
                     if ext_c == "mkv" { args.extend(["-map".into(), "0:t?".into()]); }
                     if (!burn_internal && !active_idxs.is_empty()) || (sm == 2 && !sp.is_empty()) {
-                        args.extend(["-c:s".into(), if is_mp4 { "mov_text" } else { "copy" }.into()]);
+                        let in_low = input.to_lowercase();
+                        let src_has_mov_text = in_low.ends_with(".mp4") || in_low.ends_with(".m4v") || in_low.ends_with(".mov");
+                        let sub_codec = if is_mp4 { "mov_text" } else if ext_c == "mkv" && src_has_mov_text { "srt" } else { "copy" };
+                        args.extend(["-c:s".into(), sub_codec.into()]);
                     }
                 }
                 let lg = s_lg.text().trim().to_string(); if sm == 2 && !sp.is_empty() && !lg.is_empty() { args.extend(["-metadata:s:s:0".into(), format!("language={}", lg)]); }

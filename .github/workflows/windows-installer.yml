@@ -42,7 +42,10 @@ jobs:
           cp assets/ffmpeg-studio.ico FFmpeg-Studio-Windows/
           cp /ucrt64/bin/ffmpeg.exe FFmpeg-Studio-Windows/
           cp /ucrt64/bin/ffprobe.exe FFmpeg-Studio-Windows/
-          cp /ucrt64/bin/*.dll FFmpeg-Studio-Windows/ 2>/dev/null || true
+          for bin in target/release/ffmpeg-gui.exe /ucrt64/bin/ffmpeg.exe /ucrt64/bin/ffprobe.exe; do
+            ldd "$bin" | grep -i '/ucrt64/bin/' | awk '{print $3}' | xargs -r -I{} cp -u "{}" FFmpeg-Studio-Windows/
+          done
+          cp -u /ucrt64/bin/*.dll FFmpeg-Studio-Windows/ 2>/dev/null || true
           cp /ucrt64/share/glib-2.0/schemas/gschemas.compiled FFmpeg-Studio-Windows/share/glib-2.0/schemas/ 2>/dev/null || true
           cp -r /ucrt64/share/icons/Adwaita FFmpeg-Studio-Windows/share/icons/ 2>/dev/null || true
           cp -r /ucrt64/share/icons/hicolor/* FFmpeg-Studio-Windows/share/icons/hicolor/ 2>/dev/null || true

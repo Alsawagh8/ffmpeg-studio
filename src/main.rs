@@ -3685,7 +3685,7 @@ fn build_ui(app: &adw::Application) {
             let only_vk_filters = !vf_pre_text.is_empty() && has_vulkan_gpu_filter(&vf_pre_text)
                 && !(s_md.selected() == 1 && (!s_en.text().trim().is_empty() || tcs_d.borrow().iter().any(|c| c.is_active())));
             let is_vk_enc = vc_pre.ends_with("_vulkan");
-            let vk_can_hwdec = is_vk_enc && (no_cpu_vf || (only_vk_filters && !vf_pre_text.to_lowercase().contains("libplacebo"))) && test_vulkan_hwdec_works() && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
+            let vk_can_hwdec = is_vk_enc && (no_cpu_vf || (only_vk_filters && !vf_pre_text.to_lowercase().contains("libplacebo"))) && !want_10bit_pre && !is_source_10bit(&input) && test_vulkan_hwdec_works() && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
             let has_placebo = is_vk_enc && vf_pre_text.to_lowercase().contains("libplacebo");
     let vk_zero_copy = is_vk_enc && (no_cpu_vf || (only_vk_filters && !has_placebo)) && !want_10bit_pre && !is_source_10bit(&input) && hw_ch_pre == 0 && vk_can_hwdec;
             let vaapi_zero_copy = cfg!(target_os = "linux") && vc_pre.ends_with("_vaapi") && no_cpu_vf && !want_10bit_pre && !is_source_10bit(&input) && hw_ch_pre == 0 && can_hw_decode_source(&input) && !eg.contains("-hwaccel");

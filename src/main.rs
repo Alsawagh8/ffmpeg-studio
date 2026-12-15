@@ -2054,7 +2054,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.5.10")
+        .title("FFmpeg Studio v0.6.0")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -2102,7 +2102,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.5.10")
+                .version("0.6.0")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .website("https://github.com/Alsawagh8/ffmpeg-studio")
@@ -2675,7 +2675,10 @@ fn build_ui(app: &adw::Application) {
     let audio_dropdown = make_dropdown(&caps.audio_encoders, true);
     audio_dropdown.set_hexpand(true);
     let audio_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label(if is_arabic_system() { "خيارات الترميز" } else { "Codec Options" }).build()).build();
+    let audio_extract_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("audio-x-generic-symbolic").label(if is_arabic_system() { "استخراج الصوت" } else { "Extract Audio" }).build()).build();
+    audio_extract_btn.set_tooltip_text(Some(if is_arabic_system() { "استخراج الصوت من الفيديو بسرعة (بدون فقدان جودة أو MP3 / AAC / FLAC / WAV)" } else { "Extract audio from video quickly (Lossless Copy or MP3 / AAC / FLAC / WAV)" }));
     audio_row.append(&audio_dropdown);
+    audio_row.append(&audio_extract_btn);
     audio_row.append(&audio_help_btn);
 
     let a_bitrate_opts: Vec<String> = vec![
@@ -4482,6 +4485,128 @@ fn build_ui(app: &adw::Application) {
                 }
             });
         });
+    {
+        let (win_a, sel_fa, pb_va, st_va, sel_chk_a, trk_chks_a) = (
+            window.clone(), selected_file.clone(),
+            progress_bar.clone(), status_label.clone(),
+            audio_select_chk.clone(), audio_track_checks.clone()
+        );
+        audio_extract_btn.connect_clicked(move |_| {
+            let Some(inp) = sel_fa.borrow().clone() else {
+                st_va.set_text(if is_ar { "⚠️ اختر ملف فيديو أولاً من تبويب الملف والصيغة." } else { "⚠️ Please select a video file first." });
+                return;
+            };
+            let dlg = gtk::Window::builder()
+                .transient_for(&win_a)
+                .modal(true)
+                .title(if is_ar { "استخراج الصوت من الفيديو" } else { "Extract Audio from Video" })
+                .default_width(420)
+                .build();
+            let vbox = Box::builder().orientation(Orientation::Vertical).spacing(12).margin_top(16).margin_bottom(16).margin_start(16).margin_end(16).build();
+            vbox.append(&Label::builder().label(if is_ar { "اختر صيغة الصوت المستخرج:" } else { "Select output audio format:" }).xalign(0.0).build());
+            let fmt_dd = DropDown::from_strings(if is_ar {
+                &[
+                    "الأصلي دون فقدان جودة (Copy / MKA)",
+                    "MP3 عالي الجودة (320kbps)",
+                    "AAC متوافق (256kbps)",
+                    "FLAC غير مضغوط (بدون فقدان جودة)",
+                    "WAV غير مضغوط (PCM)",
+                ]
+            } else {
+                &[
+                    "Original Lossless (Copy / MKA)",
+                    "MP3 High Quality (320kbps)",
+                    "AAC Compatible (256kbps)",
+                    "FLAC Lossless",
+                    "WAV Uncompressed (PCM)",
+                ]
+            });
+            vbox.append(&fmt_dd);
+            let btn_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).halign(gtk::Align::End).build();
+            let cancel_btn = Button::with_label(if is_ar { "إلغاء" } else { "Cancel" });
+            let go_btn = Button::with_label(if is_ar { "استخراج الآن" } else { "Extract Now" });
+            go_btn.add_css_class("suggested-action");
+            btn_row.append(&cancel_btn);
+            btn_row.append(&go_btn);
+            vbox.append(&btn_row);
+            dlg.set_child(Some(&vbox));
+
+            let dlg_c = dlg.clone();
+            cancel_btn.connect_clicked(move |_| dlg_c.close());
+
+            let (dlg_g, pb_u, st_u, sel_chk_g, trk_chks_g) = (dlg.clone(), pb_va.clone(), st_va.clone(), sel_chk_a.clone(), trk_chks_a.clone());
+            go_btn.connect_clicked(move |_| {
+                let p = Path::new(&inp);
+                let stem = p.file_stem().and_then(|x| x.to_str()).unwrap_or("audio");
+                let parent = p.parent().unwrap_or_else(|| Path::new("."));
+                let (ext, enc_args): (&str, Vec<&str>) = match fmt_dd.selected() {
+                    1 => ("mp3", vec!["-c:a", "libmp3lame", "-b:a", "320k"]),
+                    2 => ("m4a", vec!["-c:a", "aac", "-b:a", "256k"]),
+                    3 => ("flac", vec!["-c:a", "flac"]),
+                    4 => ("wav", vec!["-c:a", "pcm_s16le"]),
+                    _ => ("mka", vec!["-c:a", "copy"]),
+                };
+                let out_file = parent.join(format!("{}_audio.{}", stem, ext));
+                let out_str = out_file.to_string_lossy().to_string();
+
+                let mut fargs: Vec<String> = vec!["-y".into(), "-i".into(), inp.clone(), "-vn".into()];
+                let mut mapped = false;
+                if sel_chk_g.is_active() {
+                    let chks = trk_chks_g.borrow();
+                    for (idx, cb) in chks.iter().enumerate() {
+                        if cb.is_active() {
+                            fargs.extend(["-map".into(), format!("0:a:{}", idx)]);
+                            mapped = true;
+                            break;
+                        }
+                    }
+                }
+                if !mapped {
+                    fargs.extend(["-map".into(), "0:a:0".into()]);
+                }
+                for a in enc_args { fargs.push(a.into()); }
+                fargs.push(out_str.clone());
+
+                dlg_g.close();
+                st_u.set_text(if is_ar { "⏳ جاري استخراج الصوت من الفيديو..." } else { "⏳ Extracting audio from video..." });
+                pb_u.set_fraction(0.25);
+
+                let (tx, rx) = std::sync::mpsc::channel::<Result<String, String>>();
+                let out_bg = out_str.clone();
+                std::thread::spawn(move || {
+                    let run_res = new_std_cmd("ffmpeg").args(&fargs).output();
+                    match run_res {
+                        Ok(o) if o.status.success() => { let _ = tx.send(Ok(out_bg)); }
+                        Ok(o) => {
+                            let err = String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("FFmpeg error").to_string();
+                            let _ = tx.send(Err(err));
+                        }
+                        Err(e) => { let _ = tx.send(Err(e.to_string())); }
+                    }
+                });
+
+                let (pb_t, st_t) = (pb_u.clone(), st_u.clone());
+                glib::timeout_add_local(std::time::Duration::from_millis(120), move || {
+                    match rx.try_recv() {
+                        Ok(Ok(saved)) => {
+                            pb_t.set_fraction(1.0);
+                            let fname = Path::new(&saved).file_name().and_then(|n| n.to_str()).unwrap_or(&saved);
+                            st_t.set_text(&if is_ar {
+                                format!("✅ تم استخراج الصوت بنجاح: {}", fname)
+                            } else {
+                                format!("✅ Audio extracted successfully: {}", fname)
+                            });
+                            glib::ControlFlow::Break
+                        }
+                        Ok(Err(e)) => { pb_t.set_fraction(0.0); st_t.set_text(&format!("[X] {}", e)); glib::ControlFlow::Break }
+                        Err(std::sync::mpsc::TryRecvError::Empty) => { pb_t.pulse(); glib::ControlFlow::Continue }
+                        Err(_) => glib::ControlFlow::Break,
+                    }
+                });
+            });
+            dlg.present();
+        });
+    }
     {
         let (sel_f, md_d, val_e, fmt_d, res_d, pb_v, st_v) = (
             selected_file.clone(), vf_mode_dd.clone(), vf_val_en.clone(),

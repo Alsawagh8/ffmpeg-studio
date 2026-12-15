@@ -1,3 +1,13 @@
+## What's New in v0.6.0
+- **Quick Audio Extraction from Video:** Added a dedicated **Extract Audio** button right next to the Audio Codec selector in the Audio tab, supporting one-click lossless extraction (`Copy / MKA`) as well as high-quality `MP3 (320kbps)`, `AAC (256kbps)`, `FLAC`, and `WAV` with automatic multi-track selection support.
+- **Installer & Build Pipelines Updated:** Windows, Flatpak, and AppImage pipelines automatically bundle the latest FFmpeg release.
+
+## ما الجديد في الإصدار v0.6.0
+- **استخراج الصوت السريع من الفيديو:** إضافة زر **استخراج الصوت** مباشرةً بجانب قائمة ترميز الصوت في تبويب الصوت، لدعم الاستخراج الفوري دون فقدان جودة (`Copy / MKA`) أو التحويل السريع إلى `MP3` و`AAC` و`FLAC` و`WAV` مع دعم اختيار المسار الصوتي المحدد.
+- **تحديث حزم البناء والمنصات:** تحديث مسارات بناء ويندوز وفلات باك و AppImage لأحدث إصدار من محرك FFmpeg.
+
+---
+
 ## What's New in v0.5.9
 - **Full Vulkan Video Zero-Copy Pipeline:** Added hardware-accelerated Vulkan decoding (`-hwaccel vulkan -hwaccel_output_format vulkan`) paired directly with `h264_vulkan`, `hevc_vulkan`, and `av1_vulkan` encoders without CPU RAM roundtrips.
 - **Smart Multi-GPU Vulkan Detection:** Automatically prioritizes discrete GPUs for Vulkan decoding, filtering, and encoding, plus proper `-qp` rate control support.

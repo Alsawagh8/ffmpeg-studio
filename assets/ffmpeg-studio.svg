@@ -6,6 +6,6 @@
   <polygon points="32,24 46,24 38,42 24,42" fill="#0f172a"/>
   <polygon points="58,24 72,24 64,42 50,42" fill="#0f172a"/>
   <polygon points="84,24 98,24 90,42 76,42" fill="#0f172a"/>
-  <polygon points="44,62 44,92 68,77" fill="#10b981"/>
-  <text x="72" y="85" font-family="sans-serif" font-weight="bold" font-size="22" fill="#ffffff">FF</text>
+  <polygon points="40,62 40,92 64,77" fill="#10b981"/>
+  <path d="M72,64 H85 V68 H76.5 V74.5 H83.5 V78.5 H76.5 V88 H72 Z M89,64 H102 V68 H93.5 V74.5 H100.5 V78.5 H93.5 V88 H89 Z" fill="#ffffff"/>
 </svg>

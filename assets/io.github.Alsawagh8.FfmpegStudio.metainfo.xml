@@ -29,6 +29,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.6.4" date="2026-12-31">
+      <description>
+        <p>v0.6.4 completes Chinese (zh_CN/zh_TW) localization for the auto-aspect 1920 resolution presets.</p>
+      </description>
+    </release>
     <release version="0.6.3" date="2026-12-31">
       <description>
         <p>v0.6.2 improves Vulkan Video filter pipelines (libplacebo HDR-to-SDR tonemapping with format=nv12,hwupload), cleans up temporary folder removal in install.sh, and updates packaging metadata and release links.</p>

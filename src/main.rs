@@ -1702,12 +1702,12 @@ fn build_quick_presets_box(vf_entry: &Entry, pix_dd: &DropDown) -> Box {
         "2K QHD (2560x1440) - Lanczos -> scale=2560:1440:flags=lanczos",
         "1080p FullHD (1920x1080) -> scale=1920:1080:flags=lanczos",
         "720p HD (1280x720) -> scale=1280:720:flags=lanczos",
-        "تناسب تلقائي للعرض 1920 -> scale=1920:-2:flags=lanczos",
+        t("تناسب تلقائي للعرض 1920 -> scale=1920:-2:flags=lanczos", "Auto Aspect Width 1920 -> scale=1920:-2:flags=lanczos", "自适应宽高比 1920 宽度 -> scale=1920:-2:flags=lanczos", "自適應寬高比 1920 寬度 -> scale=1920:-2:flags=lanczos"),
         "⚡ 4K UHD (3840x2160) - Vulkan GPU -> scale_vulkan=3840:2160:scaler=bilinear",
         "⚡ 2K QHD (2560x1440) - Vulkan GPU -> scale_vulkan=2560:1440:scaler=bilinear",
         "⚡ 1080p FullHD (1920x1080) - Vulkan GPU -> scale_vulkan=1920:1080:scaler=bilinear",
         "⚡ 720p HD (1280x720) - Vulkan GPU -> scale_vulkan=1280:720:scaler=bilinear",
-        "⚡ تناسب تلقائي 1920 - Vulkan GPU -> scale_vulkan=1920:-2:scaler=bilinear",
+        t("⚡ تناسب تلقائي 1920 - Vulkan GPU -> scale_vulkan=1920:-2:scaler=bilinear", "⚡ Auto Aspect Width 1920 - Vulkan GPU -> scale_vulkan=1920:-2:scaler=bilinear", "⚡ 自适应宽高比 1920 宽度 - Vulkan GPU -> scale_vulkan=1920:-2:scaler=bilinear", "⚡ 自適應寬高比 1920 寬度 - Vulkan GPU -> scale_vulkan=1920:-2:scaler=bilinear"),
     ];
     let color_items: Vec<&str> = 
         vec![
@@ -1983,7 +1983,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.6.3")
+        .title("FFmpeg Studio v0.6.4")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -2031,7 +2031,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.6.3")
+                .version("0.6.4")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .translator_credits("简体中文 / 繁體中文: Cheungyung Ngai (cheungyungngai@gmail.com)\nالعربية: Alsawagh8")

@@ -29,6 +29,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.6.8" date="2027-01-01">
+      <description>
+        <p>v0.6.8 builds custom MSYS2 UCRT64 FFmpeg with libdovi, libplacebo, and Whisper support for Windows (cached for fast future builds).</p>
+      </description>
+    </release>
     <release version="0.6.7" date="2026-12-31">
       <description>
         <p>v0.6.7 bundles full FFmpeg with libdovi and libplacebo support in the Windows release for accurate Dolby Vision to SDR tone mapping.</p>

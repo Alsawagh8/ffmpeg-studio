@@ -20,13 +20,73 @@ jobs:
           install: >-
             mingw-w64-ucrt-x86_64-toolchain
             mingw-w64-ucrt-x86_64-rust
+            mingw-w64-ucrt-x86_64-cargo-c
             mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-nasm
+            mingw-w64-ucrt-x86_64-yasm
             mingw-w64-ucrt-x86_64-gtk4
             mingw-w64-ucrt-x86_64-libadwaita
+            mingw-w64-ucrt-x86_64-ffmpeg
             mingw-w64-ucrt-x86_64-librsvg
             mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-python-pillow
             mingw-w64-ucrt-x86_64-ntldd
+
+      - name: Cache Custom FFmpeg with libdovi
+        id: cache-ffmpeg-dovi
+        uses: actions/cache@v4
+        with:
+          path: custom-ffmpeg-dovi
+          key: ucrt64-ffmpeg-libdovi-v1
+
+      - name: Build libdovi & Custom FFmpeg (if not cached)
+        if: steps.cache-ffmpeg-dovi.outputs.cache-hit != 'true'
+        shell: msys2 {0}
+        run: |
+          export PATH="/ucrt64/bin:$PATH"
+          ORIG_DIR="$PWD"
+          mkdir -p /tmp/dovi-build "$ORIG_DIR/custom-ffmpeg-dovi/bin"
+          cd /tmp/dovi-build
+
+          git clone --depth 1 https://github.com/quietvoid/dovi_tool.git
+          cd dovi_tool/dolby_vision
+          cargo cinstall --release --prefix=/ucrt64
+          cd /tmp/dovi-build
+
+          FFVER=$(ffmpeg -version | head -n1 | awk '{print $3}' | sed 's/-.*//')
+          if curl -fsSL "https://ffmpeg.org/releases/ffmpeg-${FFVER}.tar.xz" -o ffmpeg.tar.xz; then
+            tar -xf ffmpeg.tar.xz
+          else
+            curl -fsSL "https://ffmpeg.org/releases/ffmpeg-snapshot.tar.bz2" -o ffmpeg.tar.bz2
+            tar -xf ffmpeg.tar.bz2
+          fi
+          cd ffmpeg-*
+
+          ./configure \
+            --prefix="$ORIG_DIR/custom-ffmpeg-dovi" \
+            --target-os=mingw32 --arch=x86_64 \
+            --enable-gpl --enable-version3 \
+            --disable-debug --disable-doc --disable-stripping \
+            --enable-shared --disable-static \
+            --enable-d3d11va --enable-d3d12va --enable-dxva2 \
+            --enable-amf --enable-nvenc --enable-libvpl --enable-vulkan \
+            --enable-libplacebo --enable-libdovi --enable-libzimg \
+            --enable-libdav1d --enable-libsvtav1 --enable-libaom --enable-librav1e \
+            --enable-libx264 --enable-libx265 --enable-libvpx --enable-libwebp \
+            --enable-libopus --enable-libvorbis --enable-libmp3lame \
+            --enable-libass --enable-libfreetype --enable-libharfbuzz --enable-libfribidi \
+            --enable-librsvg --enable-libxml2 --enable-iconv --enable-zlib \
+            --enable-whisper --enable-gnutls
+          make -j$(nproc)
+          make install
+
+      - name: Install Custom libdovi FFmpeg into MSYS2 UCRT64
+        shell: msys2 {0}
+        run: |
+          cp -f custom-ffmpeg-dovi/bin/*.exe /ucrt64/bin/
+          cp -f custom-ffmpeg-dovi/bin/*.dll /ucrt64/bin/
+          /ucrt64/bin/ffmpeg.exe -version | grep -E "ffmpeg version|libdovi|libplacebo"
+
       - name: Generate Standard Windows ICO & Build Binary in MSYS2
         shell: msys2 {0}
         run: |
@@ -38,27 +98,21 @@ jobs:
           mkdir -p FFmpeg-Studio-Windows/share/glib-2.0/schemas FFmpeg-Studio-Windows/share/icons/hicolor/scalable/apps
           cp target/release/ffmpeg-gui.exe FFmpeg-Studio-Windows/
           cp assets/ffmpeg-studio.ico FFmpeg-Studio-Windows/
-          for bin in target/release/ffmpeg-gui.exe; do
+          cp /ucrt64/bin/ffmpeg.exe FFmpeg-Studio-Windows/
+          cp /ucrt64/bin/ffprobe.exe FFmpeg-Studio-Windows/
+          for bin in target/release/ffmpeg-gui.exe /ucrt64/bin/ffmpeg.exe /ucrt64/bin/ffprobe.exe; do
             ntldd -R "$bin" | grep -i 'ucrt64' | awk '{print $3}' | tr '\\' '/' | while read -r dll; do
               [ -f "$dll" ] && cp -n "$dll" FFmpeg-Studio-Windows/
             done
           done
           cp -n /ucrt64/bin/libcurl*.dll /ucrt64/bin/libnghttp*.dll /ucrt64/bin/libpsl*.dll /ucrt64/bin/libssh2*.dll /ucrt64/bin/libbrotli*.dll FFmpeg-Studio-Windows/ 2>/dev/null || true
+          ls -lh FFmpeg-Studio-Windows/libcurl* || true
           cp /ucrt64/share/glib-2.0/schemas/gschemas.compiled FFmpeg-Studio-Windows/share/glib-2.0/schemas/ 2>/dev/null || true
           cp -r /ucrt64/share/icons/Adwaita FFmpeg-Studio-Windows/share/icons/ 2>/dev/null || true
           cp -r /ucrt64/share/icons/hicolor/* FFmpeg-Studio-Windows/share/icons/hicolor/ 2>/dev/null || true
           cp assets/ffmpeg-studio.svg FFmpeg-Studio-Windows/share/icons/hicolor/scalable/apps/io.github.Alsawagh8.FfmpegStudio.svg
           gtk4-update-icon-cache -f -t FFmpeg-Studio-Windows/share/icons/hicolor 2>/dev/null || true
-      - name: Bundle Full FFmpeg with libdovi & libplacebo Support
-        shell: pwsh
-        run: |
-          $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
-          Invoke-WebRequest -Uri $url -OutFile "ffmpeg-full.zip"
-          Expand-Archive -Path "ffmpeg-full.zip" -DestinationPath "ffmpeg-extracted" -Force
-          $binDir = Get-ChildItem "ffmpeg-extracted" -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1 -ExpandProperty DirectoryName
-          Copy-Item "$binDir\ffmpeg.exe" "FFmpeg-Studio-Windows\ffmpeg.exe" -Force
-          Copy-Item "$binDir\ffprobe.exe" "FFmpeg-Studio-Windows\ffprobe.exe" -Force
-          & "FFmpeg-Studio-Windows\ffmpeg.exe" -version
+
       - name: Sign Application & Compile Signed Installer
         shell: pwsh
         run: |
@@ -70,6 +124,7 @@ jobs:
           Compress-Archive -Path "FFmpeg-Studio-Windows\*" -DestinationPath "FFmpeg-Studio-Windows-Portable.zip" -Force
           iscc "/DMyAppVersion=$ver" installer.iss
           & $signtool sign /fd SHA256 /sha1 $cert.Thumbprint "FFmpeg-Studio-Windows-Setup.exe"
+
       - name: Upload Signed Windows Setup to Release
         uses: softprops/action-gh-release@v2
         with:

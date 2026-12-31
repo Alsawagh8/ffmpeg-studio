@@ -126,6 +126,10 @@ cargo build --release
 
 This project was developed through **AI-assisted engineering**, combining Artificial Intelligence for Rust and GTK4/Libadwaita implementation with human direction, architecture, and real-world testing across Linux and Windows.
 
+**Translators**
+- 简体中文 (Simplified Chinese) & 繁體中文 (Traditional Chinese): **Cheungyung Ngai** (cheungyungngai@gmail.com)
+- العربية (Arabic): Alsawagh8
+
 ## 📄 License
 
 Distributed under the **GPL-3.0 License**.

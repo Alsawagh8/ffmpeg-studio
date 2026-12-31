@@ -14,6 +14,9 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
+mod i18n;
+use i18n::{current_lang, is_rtl, t, Lang};
+
 const APP_ID: &str = "io.github.Alsawagh8.FfmpegStudio";
 
 fn settings_file_path() -> Option<PathBuf> {
@@ -48,22 +51,8 @@ lang={}
 }
 
 fn is_arabic_system() -> bool {
-    let (_, lang_pref) = load_user_settings();
-    if lang_pref == "ar" { return true; }
-    if lang_pref == "en" { return false; }
-    for var in ["LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"] {
-        if let Ok(val) = std::env::var(var) {
-            if val.trim().to_lowercase().starts_with("ar") { return true; }
-        }
-    }
-    for lang in glib::language_names() {
-        let l = lang.to_lowercase();
-        if l.starts_with("ar") { return true; }
-        if l != "c" && l != "posix" && !l.is_empty() { return false; }
-    }
-    false
+    current_lang() == Lang::Ar
 }
-
 
 fn detect_intel_vaapi_device() -> String {
     static INTEL_DEV: std::sync::OnceLock<String> = std::sync::OnceLock::new();
@@ -649,7 +638,7 @@ impl FfmpegCapabilities {
 
     fn cache_path() -> Option<PathBuf> {
         let base = Self::cache_base_dir()?;
-        let lang = if is_arabic_system() { "ar" } else { "en" };
+        let lang = current_lang().code();
         Some(base.join(format!("ffmpeg-studio-caps-{}-{}.cache", env!("CARGO_PKG_VERSION"), lang)))
     }
 
@@ -697,12 +686,12 @@ impl FfmpegCapabilities {
 
         let mut video_encoders = vec![
             "copy".to_string(),
-            (if is_arabic_system() { "none (بدون فيديو)" } else { "none (No Video)" }).to_string(),
+            ( t("none (بدون فيديو)", "none (No Video)", "无（无视频）", "無（無影片）") ).to_string(),
         ];
         let mut sw_video_encoders: Vec<String> = Vec::new();
         let mut audio_encoders = vec![
             "copy".to_string(),
-            (if is_arabic_system() { "none (بدون صوت)" } else { "none (No Audio)" }).to_string(),
+            ( t("none (بدون صوت)", "none (No Audio)", "无（无音频）", "無（無音訊）") ).to_string(),
         ];
         let mut detected_audio_encoders: Vec<String> = Vec::new();
         let mut formats: Vec<String> = ["mp4","mkv","webm","mov","avi","mp3","m4a","flac","wav","opus","ogg"]
@@ -764,7 +753,6 @@ impl FfmpegCapabilities {
         }
 
         if let Some(output) = mux_out {
-            let is_ar = is_arabic_system();
             let video_fmts = ["mp4", "mkv", "webm", "mov", "avi", "ts", "m2ts", "flv", "m4v", "3gp", "3g2", "wmv", "asf", "mpg", "vob", "ogv", "mxf", "nut"];
             let audio_fmts = ["mp3", "m4a", "flac", "wav", "opus", "ogg", "aac", "ac3", "eac3", "dts", "aiff", "wv", "tta", "caf"];
             let anim_fmts  = ["gif", "webp", "apng", "avif"];
@@ -790,15 +778,15 @@ impl FfmpegCapabilities {
                     || formats.iter().any(|x| x == f)
             };
             let mut categorized: Vec<String> = Vec::new();
-            categorized.push(if is_ar { "__HDR__1. الفيديو" } else { "__HDR__1. Video" }.to_string());
+            categorized.push( t("__HDR__1. الفيديو", "__HDR__1. Video", "__HDR__1. 视频", "__HDR__1. 影片") .to_string());
             for &f in &video_fmts {
                 if has_fmt(f) { categorized.push(f.to_string()); }
             }
-            categorized.push(if is_ar { "__HDR__2. الصوت" } else { "__HDR__2. Audio" }.to_string());
+            categorized.push( t("__HDR__2. الصوت", "__HDR__2. Audio", "__HDR__2. 音频", "__HDR__2. 音訊") .to_string());
             for &f in &audio_fmts {
                 if has_fmt(f) { categorized.push(f.to_string()); }
             }
-            categorized.push(if is_ar { "__HDR__3. الصور المتحركة" } else { "__HDR__3. Animated" }.to_string());
+            categorized.push( t("__HDR__3. الصور المتحركة", "__HDR__3. Animated", "__HDR__3. 动图", "__HDR__3. 動畫") .to_string());
             for &f in &anim_fmts {
                 if has_fmt(f) { categorized.push(f.to_string()); }
             }
@@ -812,7 +800,7 @@ impl FfmpegCapabilities {
                 }
             }
             if !extra_formats.is_empty() {
-                categorized.push(if is_ar { "أخرى..." } else { "Other..." }.to_string());
+                categorized.push( t("أخرى...", "Other...", "其他...", "其他...") .to_string());
             }
             formats = categorized;
         }
@@ -904,9 +892,9 @@ fn detect_preset_mode(codec: &str) -> PresetMode {
 
 fn preset_options_for_mode(mode: &PresetMode) -> Vec<&'static str> {
     match mode {
-        PresetMode::None => vec![(if is_arabic_system() { "غير متاح لهذا الترميز" } else { "Not available for this codec" })],
+        PresetMode::None => vec![( t("غير متاح لهذا الترميز", "Not available for this codec", "此编码器不支持", "此編碼器不支援") )],
         PresetMode::StandardPreset => vec![
-            (if is_arabic_system() { "افتراضي" } else { "Default" }),
+            ( t("افتراضي", "Default", "默认", "預設") ),
             "ultrafast",
             "superfast",
             "veryfast",
@@ -918,42 +906,42 @@ fn preset_options_for_mode(mode: &PresetMode) -> Vec<&'static str> {
             "veryslow",
         ],
         PresetMode::SvtAv1 => vec![
-            (if is_arabic_system() { "افتراضي" } else { "Default" }),
-            (if is_arabic_system() { "0 (أبطأ / أعلى جودة)" } else { "0 (Slowest / Best Quality)" }),
+            ( t("افتراضي", "Default", "默认", "預設") ),
+            ( t("0 (أبطأ / أعلى جودة)", "0 (Slowest / Best Quality)", "0（最慢 / 最高质量）", "0（最慢 / 最高品質）") ),
             "2",
-            (if is_arabic_system() { "4 (جودة عالية)" } else { "4 (High Quality)" }),
+            ( t("4 (جودة عالية)", "4 (High Quality)", "4（高质量）", "4（高品質）") ),
             "5",
-            (if is_arabic_system() { "6 (متوازن)" } else { "6 (Balanced)" }),
+            ( t("6 (متوازن)", "6 (Balanced)", "6（均衡）", "6（均衡）") ),
             "7",
-            (if is_arabic_system() { "8 (سريع)" } else { "8 (Fast)" }),
-            (if is_arabic_system() { "10 (سريع جداً)" } else { "10 (Very Fast)" }),
+            ( t("8 (سريع)", "8 (Fast)", "8（快速）", "8（快速）") ),
+            ( t("10 (سريع جداً)", "10 (Very Fast)", "10（非常快）", "10（非常快）") ),
             "12",
-            (if is_arabic_system() { "13 (الأسرع)" } else { "13 (Fastest)" }),
+            ( t("13 (الأسرع)", "13 (Fastest)", "13（最快）", "13（最快）") ),
         ],
         PresetMode::Nvenc => vec![
-            (if is_arabic_system() { "افتراضي" } else { "Default" }),
-            (if is_arabic_system() { "p1 (الأسرع)" } else { "p1 (Fastest)" }),
+            ( t("افتراضي", "Default", "默认", "預設") ),
+            ( t("p1 (الأسرع)", "p1 (Fastest)", "p1（最快）", "p1（最快）") ),
             "p2",
             "p3",
-            (if is_arabic_system() { "p4 (متوازن)" } else { "p4 (Balanced)" }),
+            ( t("p4 (متوازن)", "p4 (Balanced)", "p4（均衡）", "p4（均衡）") ),
             "p5",
             "p6",
-            (if is_arabic_system() { "p7 (أعلى جودة)" } else { "p7 (Best Quality)" }),
+            ( t("p7 (أعلى جودة)", "p7 (Best Quality)", "p7（最高质量）", "p7（最高品質）") ),
         ],
         PresetMode::VulkanUsage => vec![
-            (if is_arabic_system() { "افتراضي" } else { "Default" }),
-            (if is_arabic_system() { "transcode (الأسرع)" } else { "transcode (Fastest)" }),
-            (if is_arabic_system() { "record (متوازن)" } else { "record (Balanced)" }),
-            (if is_arabic_system() { "hq (أعلى جودة)" } else { "hq (Best Quality)" }),
+            ( t("افتراضي", "Default", "默认", "預設") ),
+            ( t("transcode (الأسرع)", "transcode (Fastest)", "transcode（最快）", "transcode（最快）") ),
+            ( t("record (متوازن)", "record (Balanced)", "record（均衡）", "record（均衡）") ),
+            ( t("hq (أعلى جودة)", "hq (Best Quality)", "hq（最高质量）", "hq（最高品質）") ),
         ],
         PresetMode::AmfQuality => vec![
-            (if is_arabic_system() { "افتراضي" } else { "Default" }),
-            (if is_arabic_system() { "speed (الأسرع)" } else { "speed (Fastest)" }),
-            (if is_arabic_system() { "balanced (متوازن)" } else { "balanced (Balanced)" }),
-            (if is_arabic_system() { "quality (أعلى جودة)" } else { "quality (Best Quality)" }),
+            ( t("افتراضي", "Default", "默认", "預設") ),
+            ( t("speed (الأسرع)", "speed (Fastest)", "speed（最快）", "speed（最快）") ),
+            ( t("balanced (متوازن)", "balanced (Balanced)", "balanced（均衡）", "balanced（均衡）") ),
+            ( t("quality (أعلى جودة)", "quality (Best Quality)", "quality（最高质量）", "quality（最高品質）") ),
         ],
         PresetMode::CpuUsed | PresetMode::QsvPreset => vec![
-            (if is_arabic_system() { "افتراضي" } else { "Default" }).into(),
+            ( t("افتراضي", "Default", "默认", "預設") ).into(),
             "1 (أعلى جودة / أبطأ)".into(),
             "2".into(),
             "4 (متوازن)".into(),
@@ -961,7 +949,7 @@ fn preset_options_for_mode(mode: &PresetMode) -> Vec<&'static str> {
             "7 (الأسرع)".into(),
         ],
         PresetMode::VaapiCompression => vec![
-            (if is_arabic_system() { "افتراضي" } else { "Default" }).into(),
+            ( t("افتراضي", "Default", "默认", "預設") ).into(),
             "1 (أعلى جودة / أبطأ)".into(),
             "2".into(),
             "4 (متوازن)".into(),
@@ -969,15 +957,15 @@ fn preset_options_for_mode(mode: &PresetMode) -> Vec<&'static str> {
             "7 (الأسرع)".into(),
         ],
         PresetMode::Rav1eSpeed => vec![
-            (if is_arabic_system() { "افتراضي" } else { "Default" }),
-            (if is_arabic_system() { "0 (أعلى جودة)" } else { "0 (Best Quality)" }),
+            ( t("افتراضي", "Default", "默认", "預設") ),
+            ( t("0 (أعلى جودة)", "0 (Best Quality)", "0（最高质量）", "0（最高品質）") ),
             "1",
             "2",
             "3",
-            (if is_arabic_system() { "4 (متوازن)" } else { "4 (Balanced)" }),
+            ( t("4 (متوازن)", "4 (Balanced)", "4（均衡）", "4（均衡）") ),
             "5",
-            (if is_arabic_system() { "6 (سريع)" } else { "6 (Fast)" }),
-            (if is_arabic_system() { "8 (الأسرع)" } else { "8 (Fastest)" }),
+            ( t("6 (سريع)", "6 (Fast)", "6（快速）", "6（快速）") ),
+            ( t("8 (الأسرع)", "8 (Fastest)", "8（最快）", "8（最快）") ),
         ],
 
     }
@@ -1084,10 +1072,10 @@ fn extract_video_thumbnails(video_path: &str) -> Vec<PathBuf> {
     out_imgs
 }
 
-fn probe_sub_tracks(path: &str, is_ar: bool) -> Vec<String> {
-    let mut items = if is_ar { vec!["افتراضي (FFmpeg القياسي)".into(), "كل التراكات (نسخ جميع الترجمات)".into(), "مسح الكل (-sn)".into()] } else { vec!["Default (Standard FFmpeg)".into(), "All Tracks (Copy all)".into(), "Remove All (-sn)".into()] };
+fn probe_sub_tracks(path: &str, _is_ar: bool) -> Vec<String> {
+    let mut items =  vec![t("افتراضي (FFmpeg القياسي)", "Default (Standard FFmpeg)", "默认（标准 FFmpeg）", "預設（標準 FFmpeg）").into(), t("كل التراكات (نسخ جميع الترجمات)", "All Tracks (Copy all)", "全部轨道（复制全部）", "全部軌道（複製全部）").into(), t("مسح الكل (-sn)", "Remove All (-sn)", "移除全部 (-sn)", "移除全部 (-sn)").into()] ;
     if let Ok(out) = new_std_cmd("ffprobe").args(["-v","error","-select_streams","s","-show_entries","stream=codec_name:stream_tags=language,title","-of","csv=p=0:s=|",path]).output() {
-        for (i, l) in String::from_utf8_lossy(&out.stdout).lines().enumerate() { let p: Vec<&str> = l.split('|').collect(); items.push(format!("{} {}: {} {} [{}]", if is_ar {"تراك"} else {"Track"}, i, p.get(1).unwrap_or(&""), p.get(2).unwrap_or(&""), p.first().unwrap_or(&"sub"))); }
+        for (i, l) in String::from_utf8_lossy(&out.stdout).lines().enumerate() { let p: Vec<&str> = l.split('|').collect(); items.push(format!("{} {}: {} {} [{}]", t("تراك", "Track", "轨道", "軌道"), i, p.get(1).unwrap_or(&""), p.get(2).unwrap_or(&""), p.first().unwrap_or(&"sub"))); }
     }
     items
 }
@@ -1104,7 +1092,7 @@ fn build_default_output_path(input: &str, ext: &str) -> String {
 
 fn get_ffmpeg_help(topic: &str, name: &str) -> String {
     if name.is_empty() || name == "copy" || name.starts_with("none") {
-        return (if is_arabic_system() { "لا توجد خيارات متقدمة إضافية لهذا الاختيار." } else { "No additional advanced options for this selection." }).to_string();
+        return ( t("لا توجد خيارات متقدمة إضافية لهذا الاختيار.", "No additional advanced options for this selection.", "此选项没有更多高级设置。", "此選項沒有更多進階設定。") ).to_string();
     }
     let query = format!("{}={}", topic, name);
     if let Ok(output) = new_std_cmd("ffmpeg")
@@ -1117,7 +1105,7 @@ fn get_ffmpeg_help(topic: &str, name: &str) -> String {
         }
         return out;
     }
-    (if is_arabic_system() { "تعذر جلب معلومات المساعدة من ffmpeg" } else { "Failed to retrieve help info from ffmpeg" }).to_string()
+    ( t("تعذر جلب معلومات المساعدة من ffmpeg", "Failed to retrieve help info from ffmpeg", "无法从 ffmpeg 获取帮助信息", "無法從 ffmpeg 取得說明資訊") ).to_string()
 }
 
 fn get_media_duration(path: &str) -> f64 {
@@ -1151,7 +1139,7 @@ fn get_media_info(path: &str) -> String {
     if let Ok(output) = new_std_cmd("ffprobe").args(args).output() {
         return String::from_utf8_lossy(&output.stdout).to_string();
     }
-    (if is_arabic_system() { "تعذر قراءة معلومات الملف" } else { "Unable to read media info" }).to_string()
+    ( t("تعذر قراءة معلومات الملف", "Unable to read media info", "无法读取媒体信息", "無法讀取媒體資訊") ).to_string()
 }
 
 enum ProgressMsg {
@@ -1257,7 +1245,6 @@ fn set_icon_btn_text(b: &Button, icon_name: &str, text: &str) {
 }
 
 fn format_and_sort_audio_encoders(raw_list: Vec<String>) -> Vec<String> {
-    let is_ar = is_arabic_system();
     let mut head = Vec::new();
     let mut others = Vec::new();
     for item in raw_list {
@@ -1266,7 +1253,7 @@ fn format_and_sort_audio_encoders(raw_list: Vec<String>) -> Vec<String> {
         if base == "copy" {
             if !head.iter().any(|x| x == "copy") { head.insert(0, "copy".to_string()); }
         } else if base == "none" {
-            let nl = if is_ar { "none (بدون صوت)" } else { "none (No Audio)" }.to_string();
+            let nl =  t("none (بدون صوت)", "none (No Audio)", "无（无音频）", "無（無音訊）") .to_string();
             if !head.iter().any(|x| x.starts_with("none")) { head.push(nl); }
         } else {
             let cb = if base == "opus" { "libopus".to_string() } else { base };
@@ -1281,19 +1268,19 @@ fn format_and_sort_audio_encoders(raw_list: Vec<String>) -> Vec<String> {
     others.sort_by_key(|x| order.iter().position(|&p| p == x.as_str()).unwrap_or(99));
     let fmt: Vec<String> = others.into_iter().map(|n| {
         let d = match n.as_str() {
-            "pcm_f32le" => Some(if is_ar { "PCM 32-bit Float — أعلى جودة استوديو غير مضغوط" } else { "PCM 32-bit Float — Uncompressed Studio" }),
-            "pcm_s32le" => Some(if is_ar { "PCM 32-bit — صوت استوديو غير مضغوط" } else { "PCM 32-bit — Uncompressed Studio" }),
-            "pcm_s24le" => Some(if is_ar { "PCM 24-bit — صوت احترافي غير مضغوط" } else { "PCM 24-bit — Uncompressed Pro" }),
-            "pcm_s16le" => Some(if is_ar { "PCM 16-bit — صوت CD غير مضغوط" } else { "PCM 16-bit — Uncompressed CD" }),
-            "flac" => Some(if is_ar { "Lossless — ضغط بدون فقدان جودة" } else { "Lossless — No Quality Loss" }),
-            "alac" => Some(if is_ar { "Apple Lossless — بدون فقدان جودة" } else { "Apple Lossless — Lossless" }),
-            "libopus" | "opus" => Some(if is_ar { "Opus — أعلى كفاءة صوتية حديثة" } else { "Opus — Modern High-Efficiency" }),
-            "eac3" => Some(if is_ar { "Dolby Digital Plus — صوت محيطي عالي" } else { "Dolby Digital Plus — Surround" }),
-            "aac" | "libfdk_aac" => Some(if is_ar { "AAC — الأكثر توافقاً للفيديو والأجهزة" } else { "AAC — Most Compatible" }),
-            "ac3" => Some(if is_ar { "Dolby Digital — صوت محيطي قياسي" } else { "Dolby Digital — Standard Surround" }),
-            "libmp3lame" | "mp3" => Some(if is_ar { "MP3 — الأكثر شيوعاً للصوتيات" } else { "MP3 — Universal Audio" }),
-            "libvorbis" | "vorbis" => Some(if is_ar { "Ogg Vorbis — صوت مفتوح المصدر" } else { "Ogg Vorbis — Open Source" }),
-            _ if n.starts_with("pcm_") => Some(if is_ar { "PCM غير مضغوط (WAV)" } else { "Uncompressed PCM (WAV)" }),
+            "pcm_f32le" => Some( t("PCM 32-bit Float — أعلى جودة استوديو غير مضغوط", "PCM 32-bit Float — Uncompressed Studio", "PCM 32-bit Float — 无压缩录音室级", "PCM 32-bit Float — 無壓縮錄音室級") ),
+            "pcm_s32le" => Some( t("PCM 32-bit — صوت استوديو غير مضغوط", "PCM 32-bit — Uncompressed Studio", "PCM 32-bit — 无压缩录音室级", "PCM 32-bit — 無壓縮錄音室級") ),
+            "pcm_s24le" => Some( t("PCM 24-bit — صوت احترافي غير مضغوط", "PCM 24-bit — Uncompressed Pro", "PCM 24-bit — 无压缩专业级", "PCM 24-bit — 無壓縮專業級") ),
+            "pcm_s16le" => Some( t("PCM 16-bit — صوت CD غير مضغوط", "PCM 16-bit — Uncompressed CD", "PCM 16-bit — 无压缩 CD 级", "PCM 16-bit — 無壓縮 CD 級") ),
+            "flac" => Some( t("Lossless — ضغط بدون فقدان جودة", "Lossless — No Quality Loss", "无损 — 无任何画质损失", "無損 — 無任何畫質損失") ),
+            "alac" => Some( t("Apple Lossless — بدون فقدان جودة", "Apple Lossless — Lossless", "Apple Lossless — 无损", "Apple Lossless — 無損") ),
+            "libopus" | "opus" => Some( t("Opus — أعلى كفاءة صوتية حديثة", "Opus — Modern High-Efficiency", "Opus — 现代高効率", "Opus — 現代高效率") ),
+            "eac3" => Some( t("Dolby Digital Plus — صوت محيطي عالي", "Dolby Digital Plus — Surround", "Dolby Digital Plus — 环绕声", "Dolby Digital Plus — 環繞音效") ),
+            "aac" | "libfdk_aac" => Some( t("AAC — الأكثر توافقاً للفيديو والأجهزة", "AAC — Most Compatible", "AAC — 兼容性最佳", "AAC — 相容性最佳") ),
+            "ac3" => Some( t("Dolby Digital — صوت محيطي قياسي", "Dolby Digital — Standard Surround", "Dolby Digital — 标准环绕声", "Dolby Digital — 標準環繞音效") ),
+            "libmp3lame" | "mp3" => Some( t("MP3 — الأكثر شيوعاً للصوتيات", "MP3 — Universal Audio", "MP3 — 通用音频", "MP3 — 通用音訊") ),
+            "libvorbis" | "vorbis" => Some( t("Ogg Vorbis — صوت مفتوح المصدر", "Ogg Vorbis — Open Source", "Ogg Vorbis — 开源音频", "Ogg Vorbis — 開源音訊") ),
+            _ if n.starts_with("pcm_") => Some( t("PCM غير مضغوط (WAV)", "Uncompressed PCM (WAV)", "无压缩 PCM (WAV)", "無壓縮 PCM (WAV)") ),
             _ => None,
         };
         match d { Some(txt) => format!("{} ({})", n, txt), None => n }
@@ -1302,7 +1289,7 @@ fn format_and_sort_audio_encoders(raw_list: Vec<String>) -> Vec<String> {
     head
 }
 
-fn check_audio_compat_msg(fmt_raw: &str, codec_raw: &str, br_idx: u32, is_ar: bool) -> Option<String> {
+fn check_audio_compat_msg(fmt_raw: &str, codec_raw: &str, br_idx: u32, _is_ar: bool) -> Option<String> {
     let fmt = fmt_raw.split(|c: char| !c.is_alphanumeric()).find(|t| !t.is_empty()).unwrap_or("").to_lowercase();
     let codec = codec_raw.split(" (").next().unwrap_or(codec_raw).split_whitespace().next().unwrap_or("").trim().to_lowercase();
     if codec.is_empty() || codec.starts_with("none") || codec == "-an" {
@@ -1310,11 +1297,9 @@ fn check_audio_compat_msg(fmt_raw: &str, codec_raw: &str, br_idx: u32, is_ar: bo
     }
     if fmt == "webm" {
         if !["libopus", "opus", "libvorbis"].contains(&codec.as_str()) {
-            return Some(if is_ar {
-                "⚠️ الصوت (WebM): تدعم libopus (الموصى به) أو libvorbis فقط (وضع copy غير مدعوم).".to_string()
-            } else {
-                "⚠️ Audio (WebM): Only supports libopus (recommended) or libvorbis (copy unsupported).".to_string()
-            });
+            return Some(
+                t("⚠️ الصوت (WebM): تدعم libopus (الموصى به) أو libvorbis فقط (وضع copy غير مدعوم).", "⚠️ Audio (WebM): Only supports libopus (recommended) or libvorbis (copy unsupported).", "⚠️ 音频 (WebM)：仅支持 libopus（推荐）或 libvorbis（不支持 copy 复制）。", "⚠️ 音訊 (WebM)：僅支援 libopus（建議）或 libvorbis（不支援 copy 複製）。").to_string()
+            );
         }
         return None;
     }
@@ -1323,123 +1308,99 @@ fn check_audio_compat_msg(fmt_raw: &str, codec_raw: &str, br_idx: u32, is_ar: bo
     }
     if fmt == "mp4" || fmt == "m4v" || fmt == "m4a" {
         if !["aac", "libfdk_aac", "libmp3lame", "mp3", "ac3", "eac3", "alac", "flac", "libopus", "opus", "dts", "dca"].contains(&codec.as_str()) {
-            return Some(if is_ar {
-                format!("⚠️ الصوت ({}): تدعم AAC و MP3 و AC3/EAC3 و ALAC و FLAC و Opus فقط (لا تدعم PCM أو Vorbis).", fmt.to_uppercase())
-            } else {
-                format!("⚠️ Audio ({}): Supports AAC, MP3, AC3/EAC3, ALAC, FLAC, and Opus only (PCM and Vorbis unsupported).", fmt.to_uppercase())
-            });
+            return Some(
+                tf!("⚠️ الصوت ({}): تدعم AAC و MP3 و AC3/EAC3 و ALAC و FLAC و Opus فقط (لا تدعم PCM أو Vorbis).", "⚠️ Audio ({}): Supports AAC, MP3, AC3/EAC3, ALAC, FLAC, and Opus only (PCM and Vorbis unsupported).", "⚠️ 音频 ({})：仅支持 AAC、MP3、AC3/EAC3、ALAC、FLAC 和 Opus（不支持 PCM 和 Vorbis）。", "⚠️ 音訊 ({})：僅支援 AAC、MP3、AC3/EAC3、ALAC、FLAC 和 Opus（不支援 PCM 和 Vorbis）。", fmt.to_uppercase())
+            );
         }
     } else if fmt == "mov" {
         if !(codec.starts_with("pcm_") || ["aac", "libfdk_aac", "alac", "libmp3lame", "mp3", "ac3", "eac3", "flac"].contains(&codec.as_str())) {
-            return Some(if is_ar {
-                "⚠️ الصوت (MOV): تدعم AAC و PCM و ALAC و MP3 و AC3 و FLAC فقط (لا تدعم Opus أو Vorbis).".to_string()
-            } else {
-                "⚠️ Audio (MOV): Only supports AAC, PCM, ALAC, MP3, AC3, and FLAC (Opus and Vorbis unsupported).".to_string()
-            });
+            return Some(
+                t("⚠️ الصوت (MOV): تدعم AAC و PCM و ALAC و MP3 و AC3 و FLAC فقط (لا تدعم Opus أو Vorbis).", "⚠️ Audio (MOV): Only supports AAC, PCM, ALAC, MP3, AC3, and FLAC (Opus and Vorbis unsupported).", "⚠️ 音频 (MOV)：仅支持 AAC、PCM、ALAC、MP3、AC3 和 FLAC（不支持 Opus 和 Vorbis）。", "⚠️ 音訊 (MOV)：僅支援 AAC、PCM、ALAC、MP3、AC3 和 FLAC（不支援 Opus 和 Vorbis）。").to_string()
+            );
         }
     } else if fmt == "flv" {
         if !["aac", "libfdk_aac", "libmp3lame", "mp3", "pcm_s16le", "pcm_u8", "adpcm_swf", "nellymoser", "speex"].contains(&codec.as_str()) {
-            return Some(if is_ar {
-                "⚠️ الصوت (FLV): تدعم AAC و MP3 و PCM فقط.".to_string()
-            } else {
-                "⚠️ Audio (FLV): Only supports AAC, MP3, and PCM.".to_string()
-            });
+            return Some(
+                t("⚠️ الصوت (FLV): تدعم AAC و MP3 و PCM فقط.", "⚠️ Audio (FLV): Only supports AAC, MP3, and PCM.", "⚠️ 音频 (FLV)：仅支持 AAC、MP3 和 PCM。", "⚠️ 音訊 (FLV)：僅支援 AAC、MP3 和 PCM。").to_string()
+            );
         }
     } else if fmt == "ts" || fmt == "mpegts" || fmt == "m2ts" {
         if !["aac", "libfdk_aac", "ac3", "eac3", "libmp3lame", "mp3", "dts", "dca", "truehd", "mp2", "opus", "libopus", "pcm_bluray"].contains(&codec.as_str()) {
-            return Some(if is_ar {
-                "⚠️ الصوت (TS/M2TS): تدعم AAC و AC3/EAC3 و MP3 و DTS و TrueHD و MP2 و Opus فقط.".to_string()
-            } else {
-                "⚠️ Audio (TS/M2TS): Supports AAC, AC3/EAC3, MP3, DTS, TrueHD, MP2, and Opus only.".to_string()
-            });
+            return Some(
+                t("⚠️ الصوت (TS/M2TS): تدعم AAC و AC3/EAC3 و MP3 و DTS و TrueHD و MP2 و Opus فقط.", "⚠️ Audio (TS/M2TS): Supports AAC, AC3/EAC3, MP3, DTS, TrueHD, MP2, and Opus only.", "⚠️ 音频 (TS/M2TS)：仅支持 AAC、AC3/EAC3、MP3、DTS、TrueHD、MP2 和 Opus。", "⚠️ 音訊 (TS/M2TS)：僅支援 AAC、AC3/EAC3、MP3、DTS、TrueHD、MP2 和 Opus。").to_string()
+            );
         }
     } else if fmt == "mpg" || fmt == "vob" {
         if !["mp2", "libmp3lame", "mp3", "ac3", "pcm_s16be", "pcm_dvd", "dts", "dca"].contains(&codec.as_str()) {
-            return Some(if is_ar {
-                "⚠️ الصوت (MPG/VOB): تدعم MP2 و MP3 و AC3 و PCM و DTS فقط.".to_string()
-            } else {
-                "⚠️ Audio (MPG/VOB): Only supports MP2, MP3, AC3, PCM, and DTS.".to_string()
-            });
+            return Some(
+                t("⚠️ الصوت (MPG/VOB): تدعم MP2 و MP3 و AC3 و PCM و DTS فقط.", "⚠️ Audio (MPG/VOB): Only supports MP2, MP3, AC3, PCM, and DTS.", "⚠️ 音频 (MPG/VOB)：仅支持 MP2、MP3、AC3、PCM 和 DTS。", "⚠️ 音訊 (MPG/VOB)：僅支援 MP2、MP3、AC3、PCM 和 DTS。").to_string()
+            );
         }
     } else if fmt == "ogg" || fmt == "ogv" {
         if !["libvorbis", "vorbis", "libopus", "opus", "flac", "speex"].contains(&codec.as_str()) {
-            return Some(if is_ar {
-                "⚠️ الصوت (OGG/OGV): تدعم Vorbis و Opus و FLAC و Speex فقط.".to_string()
-            } else {
-                "⚠️ Audio (OGG/OGV): Only supports Vorbis, Opus, FLAC, and Speex.".to_string()
-            });
+            return Some(
+                t("⚠️ الصوت (OGG/OGV): تدعم Vorbis و Opus و FLAC و Speex فقط.", "⚠️ Audio (OGG/OGV): Only supports Vorbis, Opus, FLAC, and Speex.", "⚠️ 音频 (OGG/OGV)：仅支持 Vorbis、Opus、FLAC 和 Speex。", "⚠️ 音訊 (OGG/OGV)：僅支援 Vorbis、Opus、FLAC 和 Speex。").to_string()
+            );
         }
     } else if fmt == "3gp" || fmt == "3g2" {
         if !["aac", "libfdk_aac", "libopencore_amrnb", "libvo_amrwbenc", "amr_nb", "amr_wb"].contains(&codec.as_str()) {
-            return Some(if is_ar {
-                "⚠️ الصوت (3GP/3G2): تدعم AAC و AMR فقط.".to_string()
-            } else {
-                "⚠️ Audio (3GP/3G2): Only supports AAC and AMR.".to_string()
-            });
+            return Some(
+                t("⚠️ الصوت (3GP/3G2): تدعم AAC و AMR فقط.", "⚠️ Audio (3GP/3G2): Only supports AAC and AMR.", "⚠️ 音频 (3GP/3G2)：仅支持 AAC 和 AMR。", "⚠️ 音訊 (3GP/3G2)：僅支援 AAC 和 AMR。").to_string()
+            );
         }
     } else if fmt == "wmv" || fmt == "asf" {
         if !["wmav2", "wmav1", "libmp3lame", "mp3", "aac", "libfdk_aac", "ac3", "pcm_s16le"].contains(&codec.as_str()) {
-            return Some(if is_ar {
-                "⚠️ الصوت (WMV/ASF): تدعم WMA و MP3 و AAC و AC3 و PCM فقط.".to_string()
-            } else {
-                "⚠️ Audio (WMV/ASF): Only supports WMA, MP3, AAC, AC3, and PCM.".to_string()
-            });
+            return Some(
+                t("⚠️ الصوت (WMV/ASF): تدعم WMA و MP3 و AAC و AC3 و PCM فقط.", "⚠️ Audio (WMV/ASF): Only supports WMA, MP3, AAC, AC3, and PCM.", "⚠️ 音频 (WMV/ASF)：仅支持 WMA、MP3、AAC、AC3 和 PCM。", "⚠️ 音訊 (WMV/ASF)：僅支援 WMA、MP3、AAC、AC3 和 PCM。").to_string()
+            );
         }
     } else if fmt == "avi" {
         if !(codec.starts_with("pcm_") || ["libmp3lame", "mp3", "ac3", "eac3", "aac", "libfdk_aac", "mp2"].contains(&codec.as_str())) {
-            return Some(if is_ar {
-                "⚠️ الصوت (AVI): تدعم MP3 و AC3 و PCM و AAC و MP2 فقط (لا تدعم Opus أو Vorbis أو FLAC).".to_string()
-            } else {
-                "⚠️ Audio (AVI): Only supports MP3, AC3, PCM, AAC, and MP2 (Opus, Vorbis, FLAC unsupported).".to_string()
-            });
+            return Some(
+                t("⚠️ الصوت (AVI): تدعم MP3 و AC3 و PCM و AAC و MP2 فقط (لا تدعم Opus أو Vorbis أو FLAC).", "⚠️ Audio (AVI): Only supports MP3, AC3, PCM, AAC, and MP2 (Opus, Vorbis, FLAC unsupported).", "⚠️ 音频 (AVI)：仅支持 MP3、AC3、PCM、AAC 和 MP2（不支持 Opus、Vorbis、FLAC）。", "⚠️ 音訊 (AVI)：僅支援 MP3、AC3、PCM、AAC 和 MP2（不支援 Opus、Vorbis、FLAC）。").to_string()
+            );
         }
     } else if fmt == "wav" || fmt == "aiff" {
         if !codec.starts_with("pcm_") {
-            return Some(if is_ar {
-                format!("⚠️ الصوت ({}): مخصصة لترميزات PCM غير المضغوطة فقط (مثل pcm_s16le).", fmt.to_uppercase())
-            } else {
-                format!("⚠️ Audio ({}): Requires uncompressed PCM encoders only (such as pcm_s16le).", fmt.to_uppercase())
-            });
+            return Some(
+                tf!("⚠️ الصوت ({}): مخصصة لترميزات PCM غير المضغوطة فقط (مثل pcm_s16le).", "⚠️ Audio ({}): Requires uncompressed PCM encoders only (such as pcm_s16le).", "⚠️ 音频 ({})：仅支持无压缩 PCM 编码器（如 pcm_s16le）。", "⚠️ 音訊 ({})：僅支援無壓縮 PCM 編碼器（如 pcm_s16le）。", fmt.to_uppercase())
+            );
         }
     } else if fmt == "flac" && codec != "flac" {
-        return Some(if is_ar { "⚠️ الصوت (FLAC): تتطلب اختيار ترميز flac فقط.".to_string() } else { "⚠️ Audio (FLAC): Requires flac encoder only.".to_string() });
+        return Some( t("⚠️ الصوت (FLAC): تتطلب اختيار ترميز flac فقط.", "⚠️ Audio (FLAC): Requires flac encoder only.", "⚠️ 音频 (FLAC)：仅支持 flac 编码器。", "⚠️ 音訊 (FLAC)：僅支援 flac 編碼器。").to_string() );
     } else if fmt == "mp3" && codec != "libmp3lame" && codec != "mp3" {
-        return Some(if is_ar { "⚠️ الصوت (MP3): تتطلب اختيار ترميز libmp3lame فقط.".to_string() } else { "⚠️ Audio (MP3): Requires libmp3lame encoder only.".to_string() });
+        return Some( t("⚠️ الصوت (MP3): تتطلب اختيار ترميز libmp3lame فقط.", "⚠️ Audio (MP3): Requires libmp3lame encoder only.", "⚠️ 音频 (MP3)：仅支持 libmp3lame 编码器。", "⚠️ 音訊 (MP3)：僅支援 libmp3lame 編碼器。").to_string() );
     } else if fmt == "opus" && codec != "libopus" && codec != "opus" {
-        return Some(if is_ar { "⚠️ الصوت (Opus): تتطلب اختيار ترميز libopus فقط.".to_string() } else { "⚠️ Audio (Opus): Requires libopus encoder only.".to_string() });
+        return Some( t("⚠️ الصوت (Opus): تتطلب اختيار ترميز libopus فقط.", "⚠️ Audio (Opus): Requires libopus encoder only.", "⚠️ 音频 (Opus)：仅支持 libopus 编码器。", "⚠️ 音訊 (Opus)：僅支援 libopus 編碼器。").to_string() );
     } else if fmt == "aac" && codec != "aac" && codec != "libfdk_aac" {
-        return Some(if is_ar { "⚠️ الصوت (AAC): تتطلب اختيار ترميز aac أو libfdk_aac فقط.".to_string() } else { "⚠️ Audio (AAC): Requires aac or libfdk_aac only.".to_string() });
+        return Some( t("⚠️ الصوت (AAC): تتطلب اختيار ترميز aac أو libfdk_aac فقط.", "⚠️ Audio (AAC): Requires aac or libfdk_aac only.", "⚠️ 音频 (AAC)：仅支持 aac 或 libfdk_aac。", "⚠️ 音訊 (AAC)：僅支援 aac 或 libfdk_aac。").to_string() );
     } else if fmt == "ac3" && codec != "ac3" {
-        return Some(if is_ar { "⚠️ الصوت (AC3): تتطلب اختيار ترميز ac3 فقط.".to_string() } else { "⚠️ Audio (AC3): Requires ac3 encoder only.".to_string() });
+        return Some( t("⚠️ الصوت (AC3): تتطلب اختيار ترميز ac3 فقط.", "⚠️ Audio (AC3): Requires ac3 encoder only.", "⚠️ 音频 (AC3)：仅支持 ac3 编码器。", "⚠️ 音訊 (AC3)：僅支援 ac3 編碼器。").to_string() );
     } else if fmt == "eac3" && codec != "eac3" {
-        return Some(if is_ar { "⚠️ الصوت (EAC3): تتطلب اختيار ترميز eac3 فقط.".to_string() } else { "⚠️ Audio (EAC3): Requires eac3 encoder only.".to_string() });
+        return Some( t("⚠️ الصوت (EAC3): تتطلب اختيار ترميز eac3 فقط.", "⚠️ Audio (EAC3): Requires eac3 encoder only.", "⚠️ 音频 (EAC3)：仅支持 eac3 编码器。", "⚠️ 音訊 (EAC3)：僅支援 eac3 編碼器。").to_string() );
     } else if fmt == "dts" && codec != "dts" && codec != "dca" {
-        return Some(if is_ar { "⚠️ الصوت (DTS): تتطلب اختيار ترميز dts فقط.".to_string() } else { "⚠️ Audio (DTS): Requires dts encoder only.".to_string() });
+        return Some( t("⚠️ الصوت (DTS): تتطلب اختيار ترميز dts فقط.", "⚠️ Audio (DTS): Requires dts encoder only.", "⚠️ 音频 (DTS)：仅支持 dts 编码器。", "⚠️ 音訊 (DTS)：僅支援 dts 編碼器。").to_string() );
     } else if fmt == "wv" && codec != "wavpack" {
-        return Some(if is_ar { "⚠️ الصوت (WV): تتطلب اختيار ترميز wavpack فقط.".to_string() } else { "⚠️ Audio (WV): Requires wavpack encoder only.".to_string() });
+        return Some( t("⚠️ الصوت (WV): تتطلب اختيار ترميز wavpack فقط.", "⚠️ Audio (WV): Requires wavpack encoder only.", "⚠️ 音频 (WV)：仅支持 wavpack 编码器。", "⚠️ 音訊 (WV)：僅支援 wavpack 編碼器。").to_string() );
     } else if fmt == "tta" && codec != "tta" {
-        return Some(if is_ar { "⚠️ الصوت (TTA): تتطلب اختيار ترميز tta فقط.".to_string() } else { "⚠️ Audio (TTA): Requires tta encoder only.".to_string() });
+        return Some( t("⚠️ الصوت (TTA): تتطلب اختيار ترميز tta فقط.", "⚠️ Audio (TTA): Requires tta encoder only.", "⚠️ 音频 (TTA)：仅支持 tta 编码器。", "⚠️ 音訊 (TTA)：僅支援 tta 編碼器。").to_string() );
     } else if fmt == "caf" {
         if !(codec.starts_with("pcm_") || ["alac", "aac", "libfdk_aac", "libopus", "opus", "flac", "libmp3lame", "mp3"].contains(&codec.as_str())) {
-            return Some(if is_ar {
-                "⚠️ الصوت (CAF): تدعم PCM و ALAC و AAC و Opus و FLAC و MP3 فقط.".to_string()
-            } else {
-                "⚠️ Audio (CAF): Only supports PCM, ALAC, AAC, Opus, FLAC, and MP3.".to_string()
-            });
+            return Some(
+                t("⚠️ الصوت (CAF): تدعم PCM و ALAC و AAC و Opus و FLAC و MP3 فقط.", "⚠️ Audio (CAF): Only supports PCM, ALAC, AAC, Opus, FLAC, and MP3.", "⚠️ 音频 (CAF)：仅支持 PCM、ALAC、AAC、Opus、FLAC 和 MP3。", "⚠️ 音訊 (CAF)：僅支援 PCM、ALAC、AAC、Opus、FLAC 和 MP3。").to_string()
+            );
         }
     }
 
     if codec == "ac3" && br_idx >= 9 {
-        return Some(if is_ar {
-            "⚠️ تنبيه معدل البت: ترميز AC3 القياسي يدعم حتى 640k كحد أقصى — اختر eac3 لمعدل بت أعلى.".to_string()
-        } else {
-            "⚠️ Bitrate Warning: Standard AC3 supports up to 640k max — choose eac3 for higher bitrates.".to_string()
-        });
+        return Some(
+            t("⚠️ تنبيه معدل البت: ترميز AC3 القياسي يدعم حتى 640k كحد أقصى — اختر eac3 لمعدل بت أعلى.", "⚠️ Bitrate Warning: Standard AC3 supports up to 640k max — choose eac3 for higher bitrates.", "⚠️ 比特率警告：标准 AC3 最高支持 640k — 更高比特率请选择 eac3。", "⚠️ 位元率警告：標準 AC3 最高支援 640k — 更高位元率請選擇 eac3。").to_string()
+        );
     }
     None
 }
 
-fn check_video_compat_msg(fmt_raw: &str, codec_raw: &str, is_ar: bool) -> Option<String> {
+fn check_video_compat_msg(fmt_raw: &str, codec_raw: &str, _is_ar: bool) -> Option<String> {
     let fmt = fmt_raw.split(|c: char| !c.is_alphanumeric()).find(|t| !t.is_empty()).unwrap_or("").to_lowercase();
     let codec = codec_raw.split(" (").next().unwrap_or(codec_raw).split_whitespace().next().unwrap_or("").trim().to_lowercase();
     if codec.is_empty() || codec.starts_with("none") || codec == "-vn" {
@@ -1449,11 +1410,9 @@ fn check_video_compat_msg(fmt_raw: &str, codec_raw: &str, is_ar: bool) -> Option
         let ok = ["libvpx", "libvpx-vp9", "libaom-av1", "libsvtav1", "librav1e"].contains(&codec.as_str())
             || codec.starts_with("vp8") || codec.starts_with("vp9") || codec.starts_with("av1");
         if !ok {
-            return Some(if is_ar {
-                "⚠️ الفيديو (WebM): تدعم VP8 و VP9 و AV1 فقط مثل libvpx-vp9 أو libsvtav1 (وضع copy غير مدعوم).".to_string()
-            } else {
-                "⚠️ Video (WebM): Only supports VP8, VP9, and AV1 such as libvpx-vp9 or libsvtav1 (copy unsupported).".to_string()
-            });
+            return Some(
+                t("⚠️ الفيديو (WebM): تدعم VP8 و VP9 و AV1 فقط مثل libvpx-vp9 أو libsvtav1 (وضع copy غير مدعوم).", "⚠️ Video (WebM): Only supports VP8, VP9, and AV1 such as libvpx-vp9 or libsvtav1 (copy unsupported).", "⚠️ 视频 (WebM)：仅支持 VP8、VP9 和 AV1（如 libvpx-vp9 或 libsvtav1，不支持 copy 复制）。", "⚠️ 影片 (WebM)：僅支援 VP8、VP9 和 AV1（如 libvpx-vp9 或 libsvtav1，不支援 copy 複製）。").to_string()
+            );
         }
         return None;
     }
@@ -1464,107 +1423,81 @@ fn check_video_compat_msg(fmt_raw: &str, codec_raw: &str, is_ar: bool) -> Option
         let ok = ["libx264", "libx264rgb", "libx265", "libaom-av1", "libsvtav1", "librav1e", "libvpx-vp9", "mpeg4", "libxvid", "mpeg2video", "mpeg1video", "mjpeg"].contains(&codec.as_str())
             || codec.starts_with("h264") || codec.starts_with("hevc") || codec.starts_with("h265") || codec.starts_with("av1") || codec.starts_with("vp9");
         if !ok {
-            return Some(if is_ar {
-                format!("⚠️ الفيديو ({}): تدعم H.264 و HEVC و AV1 و VP9 و MPEG-4 فقط (لا تدعم ProRes أو FFV1 أو VP8).", fmt.to_uppercase())
-            } else {
-                format!("⚠️ Video ({}): Supports H.264, HEVC, AV1, VP9, and MPEG-4 only (ProRes, FFV1, VP8 unsupported).", fmt.to_uppercase())
-            });
+            return Some(
+                tf!("⚠️ الفيديو ({}): تدعم H.264 و HEVC و AV1 و VP9 و MPEG-4 فقط (لا تدعم ProRes أو FFV1 أو VP8).", "⚠️ Video ({}): Supports H.264, HEVC, AV1, VP9, and MPEG-4 only (ProRes, FFV1, VP8 unsupported).", "⚠️ 视频 ({})：仅支持 H.264、HEVC、AV1、VP9 和 MPEG-4（不支持 ProRes、FFV1、VP8）。", "⚠️ 影片 ({})：僅支援 H.264、HEVC、AV1、VP9 和 MPEG-4（不支援 ProRes、FFV1、VP8）。", fmt.to_uppercase())
+            );
         }
     } else if fmt == "mov" {
         let ok = ["libx264", "libx264rgb", "libx265", "dnxhd", "mjpeg", "mpeg4", "libxvid", "mpeg2video", "mpeg1video", "ffv1", "utvideo", "qtrle", "rawvideo"].contains(&codec.as_str())
             || codec.starts_with("h264") || codec.starts_with("hevc") || codec.starts_with("h265") || codec.starts_with("prores");
         if !ok {
-            return Some(if is_ar {
-                "⚠️ الفيديو (MOV): تدعم H.264 و HEVC و ProRes و DNxHD و MJPEG و MPEG-4 و FFV1 فقط (لا تدعم VP8/VP9 أو AV1).".to_string()
-            } else {
-                "⚠️ Video (MOV): Supports H.264, HEVC, ProRes, DNxHD, MJPEG, MPEG-4, and FFV1 only (VP8/VP9, AV1 unsupported).".to_string()
-            });
+            return Some(
+                t("⚠️ الفيديو (MOV): تدعم H.264 و HEVC و ProRes و DNxHD و MJPEG و MPEG-4 و FFV1 فقط (لا تدعم VP8/VP9 أو AV1).", "⚠️ Video (MOV): Supports H.264, HEVC, ProRes, DNxHD, MJPEG, MPEG-4, and FFV1 only (VP8/VP9, AV1 unsupported).", "⚠️ 视频 (MOV)：仅支持 H.264、HEVC、ProRes、DNxHD、MJPEG、MPEG-4 和 FFV1（不支持 VP8/VP9、AV1）。", "⚠️ 影片 (MOV)：僅支援 H.264、HEVC、ProRes、DNxHD、MJPEG、MPEG-4 和 FFV1（不支援 VP8/VP9、AV1）。").to_string()
+            );
         }
     } else if fmt == "flv" {
         if !(["libx264", "flv", "flv1", "vp6f", "vp6a"].contains(&codec.as_str()) || codec.starts_with("h264")) {
-            return Some(if is_ar {
-                "⚠️ الفيديو (FLV): تدعم H.264 و FLV1 فقط.".to_string()
-            } else {
-                "⚠️ Video (FLV): Only supports H.264 and FLV1.".to_string()
-            });
+            return Some(
+                t("⚠️ الفيديو (FLV): تدعم H.264 و FLV1 فقط.", "⚠️ Video (FLV): Only supports H.264 and FLV1.", "⚠️ 视频 (FLV)：仅支持 H.264 和 FLV1。", "⚠️ 影片 (FLV)：僅支援 H.264 和 FLV1。").to_string()
+            );
         }
     } else if fmt == "ts" || fmt == "mpegts" || fmt == "m2ts" {
         let ok = ["libx264", "libx265", "mpeg2video", "mpeg1video", "mpeg4", "vc1", "cavs"].contains(&codec.as_str())
             || codec.starts_with("h264") || codec.starts_with("hevc") || codec.starts_with("h265");
         if !ok {
-            return Some(if is_ar {
-                "⚠️ الفيديو (TS/M2TS): تدعم H.264 و HEVC و MPEG-2 و VC-1 فقط (لا تدعم VP8/VP9 أو AV1).".to_string()
-            } else {
-                "⚠️ Video (TS/M2TS): Supports H.264, HEVC, MPEG-2, and VC-1 only (VP8/VP9, AV1 unsupported).".to_string()
-            });
+            return Some(
+                t("⚠️ الفيديو (TS/M2TS): تدعم H.264 و HEVC و MPEG-2 و VC-1 فقط (لا تدعم VP8/VP9 أو AV1).", "⚠️ Video (TS/M2TS): Supports H.264, HEVC, MPEG-2, and VC-1 only (VP8/VP9, AV1 unsupported).", "⚠️ 视频 (TS/M2TS)：仅支持 H.264、HEVC、MPEG-2 和 VC-1（不支持 VP8/VP9、AV1）。", "⚠️ 影片 (TS/M2TS)：僅支援 H.264、HEVC、MPEG-2 和 VC-1（不支援 VP8/VP9、AV1）。").to_string()
+            );
         }
     } else if fmt == "mpg" || fmt == "vob" {
         if !["mpeg1video", "mpeg2video"].contains(&codec.as_str()) {
-            return Some(if is_ar {
-                "⚠️ الفيديو (MPG/VOB): تدعم MPEG-1 و MPEG-2 فقط.".to_string()
-            } else {
-                "⚠️ Video (MPG/VOB): Only supports MPEG-1 and MPEG-2.".to_string()
-            });
+            return Some(
+                t("⚠️ الفيديو (MPG/VOB): تدعم MPEG-1 و MPEG-2 فقط.", "⚠️ Video (MPG/VOB): Only supports MPEG-1 and MPEG-2.", "⚠️ 视频 (MPG/VOB)：仅支持 MPEG-1 和 MPEG-2。", "⚠️ 影片 (MPG/VOB)：僅支援 MPEG-1 和 MPEG-2。").to_string()
+            );
         }
     } else if fmt == "ogv" {
         if !(["libtheora", "theora", "libvpx"].contains(&codec.as_str()) || codec.starts_with("vp8")) {
-            return Some(if is_ar {
-                "⚠️ الفيديو (OGV): تدعم Theora و VP8 فقط.".to_string()
-            } else {
-                "⚠️ Video (OGV): Only supports Theora and VP8.".to_string()
-            });
+            return Some(
+                t("⚠️ الفيديو (OGV): تدعم Theora و VP8 فقط.", "⚠️ Video (OGV): Only supports Theora and VP8.", "⚠️ 视频 (OGV)：仅支持 Theora 和 VP8。", "⚠️ 影片 (OGV)：僅支援 Theora 和 VP8。").to_string()
+            );
         }
     } else if fmt == "3gp" || fmt == "3g2" {
         if !(["libx264", "mpeg4", "h263", "h263p"].contains(&codec.as_str()) || codec.starts_with("h264")) {
-            return Some(if is_ar {
-                "⚠️ الفيديو (3GP/3G2): تدعم H.264 و MPEG-4 و H.263 فقط.".to_string()
-            } else {
-                "⚠️ Video (3GP/3G2): Only supports H.264, MPEG-4, and H.263.".to_string()
-            });
+            return Some(
+                t("⚠️ الفيديو (3GP/3G2): تدعم H.264 و MPEG-4 و H.263 فقط.", "⚠️ Video (3GP/3G2): Only supports H.264, MPEG-4, and H.263.", "⚠️ 视频 (3GP/3G2)：仅支持 H.264、MPEG-4 和 H.263。", "⚠️ 影片 (3GP/3G2)：僅支援 H.264、MPEG-4 和 H.263。").to_string()
+            );
         }
     } else if fmt == "wmv" || fmt == "asf" {
         if !(["wmv2", "wmv1", "msmpeg4", "msmpeg4v2", "vc1", "mpeg4", "libx264"].contains(&codec.as_str()) || codec.starts_with("h264")) {
-            return Some(if is_ar {
-                "⚠️ الفيديو (WMV/ASF): تدعم WMV1/WMV2 و VC-1 و MPEG-4 و H.264 فقط.".to_string()
-            } else {
-                "⚠️ Video (WMV/ASF): Only supports WMV1/WMV2, VC-1, MPEG-4, and H.264.".to_string()
-            });
+            return Some(
+                t("⚠️ الفيديو (WMV/ASF): تدعم WMV1/WMV2 و VC-1 و MPEG-4 و H.264 فقط.", "⚠️ Video (WMV/ASF): Only supports WMV1/WMV2, VC-1, MPEG-4, and H.264.", "⚠️ 视频 (WMV/ASF)：仅支持 WMV1/WMV2、VC-1、MPEG-4 和 H.264。", "⚠️ 影片 (WMV/ASF)：僅支援 WMV1/WMV2、VC-1、MPEG-4 和 H.264。").to_string()
+            );
         }
     } else if fmt == "avi" {
         let ok = ["mpeg4", "libxvid", "libx264", "mjpeg", "ffv1", "utvideo", "huffyuv", "mpeg2video", "msmpeg4", "msmpeg4v2", "rawvideo"].contains(&codec.as_str())
             || codec.starts_with("h264");
         if !ok {
-            return Some(if is_ar {
-                "⚠️ الفيديو (AVI): لا يُنصح بـ HEVC أو AV1 أو VP9 داخل AVI — استخدم MPEG-4 أو H.264 أو MJPEG.".to_string()
-            } else {
-                "⚠️ Video (AVI): HEVC, AV1, and VP9 are unsupported in AVI — use MPEG-4, H.264, or MJPEG.".to_string()
-            });
+            return Some(
+                t("⚠️ الفيديو (AVI): لا يُنصح بـ HEVC أو AV1 أو VP9 داخل AVI — استخدم MPEG-4 أو H.264 أو MJPEG.", "⚠️ Video (AVI): HEVC, AV1, and VP9 are unsupported in AVI — use MPEG-4, H.264, or MJPEG.", "⚠️ 视频 (AVI)：AVI 不支持 HEVC、AV1 和 VP9 — 请使用 MPEG-4、H.264 或 MJPEG。", "⚠️ 影片 (AVI)：AVI 不支援 HEVC、AV1 和 VP9 — 請使用 MPEG-4、H.264 或 MJPEG。").to_string()
+            );
         }
     } else if fmt == "gif" && codec != "gif" {
-        return Some(if is_ar {
-            "⚠️ الصور المتحركة (GIF): حاوية GIF تتطلب ترميز gif فقط.".to_string()
-        } else {
-            "⚠️ Animated (GIF): GIF format requires the gif encoder only.".to_string()
-        });
+        return Some(
+            t("⚠️ الصور المتحركة (GIF): حاوية GIF تتطلب ترميز gif فقط.", "⚠️ Animated (GIF): GIF format requires the gif encoder only.", "⚠️ 动图 (GIF)：GIF 格式仅支持 gif 编码器。", "⚠️ 動畫 (GIF)：GIF 格式僅支援 gif 編碼器。").to_string()
+        );
     } else if fmt == "webp" && codec != "libwebp" && codec != "libwebp_anim" {
-        return Some(if is_ar {
-            "⚠️ الصور المتحركة (WebP): حاوية WebP تتطلب ترميز libwebp أو libwebp_anim فقط.".to_string()
-        } else {
-            "⚠️ Animated (WebP): WebP format requires libwebp or libwebp_anim only.".to_string()
-        });
+        return Some(
+            t("⚠️ الصور المتحركة (WebP): حاوية WebP تتطلب ترميز libwebp أو libwebp_anim فقط.", "⚠️ Animated (WebP): WebP format requires libwebp or libwebp_anim only.", "⚠️ 动图 (WebP)：WebP 格式仅支持 libwebp 或 libwebp_anim。", "⚠️ 動畫 (WebP)：WebP 格式僅支援 libwebp 或 libwebp_anim。").to_string()
+        );
     } else if fmt == "apng" && codec != "apng" {
-        return Some(if is_ar {
-            "⚠️ الصور المتحركة (APNG): حاوية APNG تتطلب ترميز apng فقط.".to_string()
-        } else {
-            "⚠️ Animated (APNG): APNG format requires the apng encoder only.".to_string()
-        });
+        return Some(
+            t("⚠️ الصور المتحركة (APNG): حاوية APNG تتطلب ترميز apng فقط.", "⚠️ Animated (APNG): APNG format requires the apng encoder only.", "⚠️ 动图 (APNG)：APNG 格式仅支持 apng 编码器。", "⚠️ 動畫 (APNG)：APNG 格式僅支援 apng 編碼器。").to_string()
+        );
     } else if fmt == "avif" {
         if !(["libaom-av1", "libsvtav1", "librav1e"].contains(&codec.as_str()) || codec.starts_with("av1")) {
-            return Some(if is_ar {
-                "⚠️ الصور المتحركة (AVIF): حاوية AVIF تتطلب ترميز AV1 فقط (مثل libsvtav1 أو libaom-av1).".to_string()
-            } else {
-                "⚠️ Animated (AVIF): AVIF format requires an AV1 encoder (such as libsvtav1 or libaom-av1).".to_string()
-            });
+            return Some(
+                t("⚠️ الصور المتحركة (AVIF): حاوية AVIF تتطلب ترميز AV1 فقط (مثل libsvtav1 أو libaom-av1).", "⚠️ Animated (AVIF): AVIF format requires an AV1 encoder (such as libsvtav1 or libaom-av1).", "⚠️ 动图 (AVIF)：AVIF 格式需要 AV1 编码器（如 libsvtav1 或 libaom-av1）。", "⚠️ 動畫 (AVIF)：AVIF 格式需要 AV1 編碼器（如 libsvtav1 或 libaom-av1）。").to_string()
+            );
         }
     }
     None
@@ -1760,7 +1693,7 @@ fn is_10bit_depth_selected(pix_dd: &DropDown) -> bool {
 fn build_quick_presets_box(vf_entry: &Entry, pix_dd: &DropDown) -> Box {
     let container = Box::builder().orientation(Orientation::Vertical).spacing(8).margin_bottom(8).build();
     let res_items = [
-        (if is_arabic_system() { "اختر دقة جاهزة..." } else { "Select a resolution preset..." }),
+        ( t("اختر دقة جاهزة...", "Select a resolution preset...", "选择分辨率预设...", "選擇解析度預設...") ),
         "4K UHD (3840x2160) - zscale Spline36 -> zscale=3840:2160:filter=spline36",
         "4K UHD (3840x2160) - zscale Lanczos -> zscale=3840:2160:filter=lanczos",
         "2K QHD (2560x1440) - zscale Spline36 -> zscale=2560:1440:filter=spline36",
@@ -1776,60 +1709,36 @@ fn build_quick_presets_box(vf_entry: &Entry, pix_dd: &DropDown) -> Box {
         "⚡ 720p HD (1280x720) - Vulkan GPU -> scale_vulkan=1280:720:scaler=bilinear",
         "⚡ تناسب تلقائي 1920 - Vulkan GPU -> scale_vulkan=1920:-2:scaler=bilinear",
     ];
-    let color_items: Vec<&str> = if is_arabic_system() {
+    let color_items: Vec<&str> = 
         vec![
-            "اختر مساحة ألوان أو تحسين لوني...",
-            "مساحة ألوان قياسية HD (BT.709) -> colorspace=all=bt709:iall=bt601-6-625:fast=1",
-            "مساحة ألوان 4K UHD (BT.2020) -> colorspace=all=bt2020:iall=bt709:fast=1",
-            "تحويل دقيق إلى BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv",
-            "تحويل إلى HDR10 القياسي (BT.2020 PQ الافتراضي) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100",
-            "تحويل HDR إلى SDR طبيعي -> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL",
-            "تحويل HDR إلى SDR عبر كرت الشاشة (Vulkan libplacebo) -> libplacebo=tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:apply_dolbyvision=0,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL",
-            "نطاق لوني كامل (Full Range) -> scale=in_range=limited:out_range=full",
-            "زيادة تشبع الألوان والتباين -> eq=contrast=1.08:saturation=1.20:brightness=0.02",
-            "تعميق الأسود (Cinema Look) -> eq=gamma=0.95:contrast=1.12:saturation=1.15",
+            t("اختر مساحة ألوان أو تحسين لوني...", "Select a color space or grading preset...", "选择色彩空间或调色预设...", "選擇色彩空間或調色預設..."),
+            t("مساحة ألوان قياسية HD (BT.709) -> colorspace=all=bt709:iall=bt601-6-625:fast=1", "Standard HD Color Space (BT.709) -> colorspace=all=bt709:iall=bt601-6-625:fast=1", "标准 HD 色彩空间 (BT.709) -> colorspace=all=bt709:iall=bt601-6-625:fast=1", "標準 HD 色彩空間 (BT.709) -> colorspace=all=bt709:iall=bt601-6-625:fast=1"),
+            t("مساحة ألوان 4K UHD (BT.2020) -> colorspace=all=bt2020:iall=bt709:fast=1", "4K UHD Color Space (BT.2020) -> colorspace=all=bt2020:iall=bt709:fast=1", "4K UHD 色彩空间 (BT.2020) -> colorspace=all=bt2020:iall=bt709:fast=1", "4K UHD 色彩空間 (BT.2020) -> colorspace=all=bt2020:iall=bt709:fast=1"),
+            t("تحويل دقيق إلى BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv", "Precision BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv", "精准 BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv", "精準 BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv"),
+            t("تحويل إلى HDR10 القياسي (BT.2020 PQ الافتراضي) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100", "HDR10 Standard (BT.2020 PQ Default) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100", "HDR10 标准 (BT.2020 PQ 默认) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100", "HDR10 標準 (BT.2020 PQ 預設) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100"),
+            t("تحويل HDR إلى SDR طبيعي -> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL", "HDR to Natural SDR (Tonemap Hable) -> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL", "HDR 转自然 SDR（Hable 色调映射）-> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL", "HDR 轉自然 SDR（Hable 色調映射）-> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL"),
+            t("تحويل HDR إلى SDR عبر كرت الشاشة (Vulkan libplacebo) -> libplacebo=tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:apply_dolbyvision=0,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL", "HDR to SDR GPU Tone Mapping (Vulkan libplacebo) -> libplacebo=tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:apply_dolbyvision=0,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL", "HDR 转 SDR GPU 色调映射（Vulkan libplacebo）-> libplacebo=tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:apply_dolbyvision=0,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL", "HDR 轉 SDR GPU 色調映射（Vulkan libplacebo）-> libplacebo=tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:apply_dolbyvision=0,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL"),
+            t("نطاق لوني كامل (Full Range) -> scale=in_range=limited:out_range=full", "Full Color Range (0-255) -> scale=in_range=limited:out_range=full", "完整色域范围 (0-255) -> scale=in_range=limited:out_range=full", "完整色域範圍 (0-255) -> scale=in_range=limited:out_range=full"),
+            t("زيادة تشبع الألوان والتباين -> eq=contrast=1.08:saturation=1.20:brightness=0.02", "Boost Saturation & Contrast -> eq=contrast=1.08:saturation=1.20:brightness=0.02", "增强饱和度与对比度 -> eq=contrast=1.08:saturation=1.20:brightness=0.02", "增強饱和度與對比 -> eq=contrast=1.08:saturation=1.20:brightness=0.02"),
+            t("تعميق الأسود (Cinema Look) -> eq=gamma=0.95:contrast=1.12:saturation=1.15", "Deep Blacks (Cinema Look) -> eq=gamma=0.95:contrast=1.12:saturation=1.15", "深邃黑位（电影质感）-> eq=gamma=0.95:contrast=1.12:saturation=1.15", "深邃黑位（電影質感）-> eq=gamma=0.95:contrast=1.12:saturation=1.15"),
         ]
-    } else {
+    ;
+    let enhance_items: Vec<&str> = 
         vec![
-            "Select a color space or grading preset...",
-            "Standard HD Color Space (BT.709) -> colorspace=all=bt709:iall=bt601-6-625:fast=1",
-            "4K UHD Color Space (BT.2020) -> colorspace=all=bt2020:iall=bt709:fast=1",
-            "Precision BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv",
-            "HDR10 Standard (BT.2020 PQ Default) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100",
-            "HDR to Natural SDR (Tonemap Hable) -> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL",
-            "HDR to SDR GPU Tone Mapping (Vulkan libplacebo) -> libplacebo=tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:apply_dolbyvision=0,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL",
-            "Full Color Range (0-255) -> scale=in_range=limited:out_range=full",
-            "Boost Saturation & Contrast -> eq=contrast=1.08:saturation=1.20:brightness=0.02",
-            "Deep Blacks (Cinema Look) -> eq=gamma=0.95:contrast=1.12:saturation=1.15",
+            t("اختر فلتر تحسين ووضوح...", "Select an enhancement or sharpen filter...", "选择增强或锐化滤镜...", "選擇增強或銳化濾鏡..."),
+            t("زيادة الحدة والوضوح (Sharpen) -> unsharp=5:5:1.0:5:5:0.0", "Boost Sharpness & Clarity (Sharpen) -> unsharp=5:5:1.0:5:5:0.0", "提升锐度与清晰度（Sharpen）-> unsharp=5:5:1.0:5:5:0.0", "提升銳度與清晰度（Sharpen）-> unsharp=5:5:1.0:5:5:0.0"),
+            t("حدة فائقة للأنمي والرسوم -> unsharp=5:5:1.5:5:5:0.0", "Ultra Sharpness for Anime & Cartoons -> unsharp=5:5:1.5:5:5:0.0", "动漫与卡通超锐化 -> unsharp=5:5:1.5:5:5:0.0", "動漫與卡通超銳化 -> unsharp=5:5:1.5:5:5:0.0"),
+            t("إزالة التحبب والتشويش (Denoise خفيف) -> hqdn3d=1.5:1.5:6:6", "Light Grain & Noise Reduction (Denoise Light) -> hqdn3d=1.5:1.5:6:6", "轻度颗粒与降噪（轻度去噪）-> hqdn3d=1.5:1.5:6:6", "輕度顆粒與降噪（輕度去噪）-> hqdn3d=1.5:1.5:6:6"),
+            t("إزالة التشويش القوي (Denoise قوي) -> hqdn3d=4.0:3.0:6:4.5", "Strong Noise Reduction (Denoise Heavy) -> hqdn3d=4.0:3.0:6:4.5", "强力降噪（重度去噪）-> hqdn3d=4.0:3.0:6:4.5", "強力降噪（重度去噪）-> hqdn3d=4.0:3.0:6:4.5"),
+            t("⚡ تنقية الضوضاء والتشويش (Vulkan NLMeans GPU) -> nlmeans_vulkan=s=3.0:p=7:r=15", "⚡ Denoise & Grain Removal (Vulkan NLMeans GPU) -> nlmeans_vulkan=s=3.0:p=7:r=15", "⚡ 降噪与去颗粒（Vulkan NLMeans GPU）-> nlmeans_vulkan=s=3.0:p=7:r=15", "⚡ 降噪與去顆粒（Vulkan NLMeans GPU）-> nlmeans_vulkan=s=3.0:p=7:r=15"),
+            t("⚡ إزالة التشابك للـ TV (Vulkan BWDIF GPU) -> bwdif_vulkan=mode=send_frame:parity=auto:deint=all", "⚡ Deinterlace TV Video (Vulkan BWDIF GPU) -> bwdif_vulkan=mode=send_frame:parity=auto:deint=all", "⚡ 电视隔行扫描去交错（Vulkan BWDIF GPU）-> bwdif_vulkan=mode=send_frame:parity=auto:deint=all", "⚡ 電視隔行掃描去交錯（Vulkan BWDIF GPU）-> bwdif_vulkan=mode=send_frame:parity=auto:deint=all"),
+            t("⚡ تدوير 90° مع عقارب الساعة (Vulkan GPU) -> transpose_vulkan=dir=clock", "⚡ Rotate 90° Clockwise (Vulkan GPU) -> transpose_vulkan=dir=clock", "⚡ 顺时针旋转 90°（Vulkan GPU）-> transpose_vulkan=dir=clock", "⚡ 順時針旋轉 90°（Vulkan GPU）-> transpose_vulkan=dir=clock"),
         ]
-    };
-    let enhance_items: Vec<&str> = if is_arabic_system() {
-        vec![
-            "اختر فلتر تحسين ووضوح...",
-            "زيادة الحدة والوضوح (Sharpen) -> unsharp=5:5:1.0:5:5:0.0",
-            "حدة فائقة للأنمي والرسوم -> unsharp=5:5:1.5:5:5:0.0",
-            "إزالة التحبب والتشويش (Denoise خفيف) -> hqdn3d=1.5:1.5:6:6",
-            "إزالة التشويش القوي (Denoise قوي) -> hqdn3d=4.0:3.0:6:4.5",
-            "⚡ تنقية الضوضاء والتشويش (Vulkan NLMeans GPU) -> nlmeans_vulkan=s=3.0:p=7:r=15",
-            "⚡ إزالة التشابك للـ TV (Vulkan BWDIF GPU) -> bwdif_vulkan=mode=send_frame:parity=auto:deint=all",
-            "⚡ تدوير 90° مع عقارب الساعة (Vulkan GPU) -> transpose_vulkan=dir=clock",
-        ]
-    } else {
-        vec![
-            "Select an enhancement or sharpen filter...",
-            "Boost Sharpness & Clarity (Sharpen) -> unsharp=5:5:1.0:5:5:0.0",
-            "Ultra Sharpness for Anime & Cartoons -> unsharp=5:5:1.5:5:5:0.0",
-            "Light Grain & Noise Reduction (Denoise Light) -> hqdn3d=1.5:1.5:6:6",
-            "Strong Noise Reduction (Denoise Heavy) -> hqdn3d=4.0:3.0:6:4.5",
-            "⚡ Denoise & Grain Removal (Vulkan NLMeans GPU) -> nlmeans_vulkan=s=3.0:p=7:r=15",
-            "⚡ Deinterlace TV Video (Vulkan BWDIF GPU) -> bwdif_vulkan=mode=send_frame:parity=auto:deint=all",
-            "⚡ Rotate 90° Clockwise (Vulkan GPU) -> transpose_vulkan=dir=clock",
-        ]
-    };
+    ;
     for (title, items) in [
-        ((if is_arabic_system() { "📐 تغيير ورفع الدقة (Resolution):" } else { "📐 Resolution & Upscaling:" }), res_items.as_slice()),
-        ((if is_arabic_system() { "🎨 مساحات الألوان (Color Space):" } else { "🎨 Color Space & Grading:" }), color_items.as_slice()),
-        ((if is_arabic_system() { "✨ تحسين الجودة والوضوح (Enhance):" } else { "✨ Enhancement & Denoise:" }), enhance_items.as_slice()),
+        (( t("📐 تغيير ورفع الدقة (Resolution):", "📐 Resolution & Upscaling:", "📐 分辨率与超分缩放：", "📐 解析度與超分縮放：") ), res_items.as_slice()),
+        (( t("🎨 مساحات الألوان (Color Space):", "🎨 Color Space & Grading:", "🎨 色彩空间与调色：", "🎨 色彩空間與調色：") ), color_items.as_slice()),
+        (( t("✨ تحسين الجودة والوضوح (Enhance):", "✨ Enhancement & Denoise:", "✨ 增强与降噪：", "✨ 增強與降噪：") ), enhance_items.as_slice()),
     ] {
         let row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
         let dd = DropDown::new(Some(StringList::new(items)), gtk::Expression::NONE);
@@ -1850,12 +1759,10 @@ fn build_quick_presets_box(vf_entry: &Entry, pix_dd: &DropDown) -> Box {
         dd.set_factory(Some(&btn_fac));
         dd.set_list_factory(Some(&make_modern_factory()));
         dd.set_hexpand(true);
-        let add_btn = Button::with_label((if is_arabic_system() { "+ تطبيق" } else { "+ Apply" }));
-        let warn_lbl = Label::new(Some(if is_arabic_system() {
-            "⚠️ يتطلب اختيار عمق الألوان 10-bit من تبويب (الفيديو) لتفعيل HDR10"
-        } else {
-            "⚠️ Requires 10-bit Color Depth in the Video tab to enable HDR10"
-        }));
+        let add_btn = Button::with_label(( t("+ تطبيق", "+ Apply", "+ 应用", "+ 套用") ));
+        let warn_lbl = Label::new(Some(
+            t("⚠️ يتطلب اختيار عمق الألوان 10-bit من تبويب (الفيديو) لتفعيل HDR10", "⚠️ Requires 10-bit Color Depth in the Video tab to enable HDR10", "⚠️ 需在「视频」页签中将色深设为 10-bit 才能启用 HDR10", "⚠️ 需在「影片」頁籤中將色深設為 10-bit 才能啟用 HDR10")
+        ));
         warn_lbl.set_xalign(0.0);
         warn_lbl.add_css_class("warning");
         warn_lbl.set_visible(false);
@@ -1949,11 +1856,32 @@ fn build_ui(app: &adw::Application) {
             border-radius: 8px;
         }
     ");
+    // Use clearer, cleaner CJK fonts for Chinese interfaces (with cross-platform fallbacks).
+    let zh_font_css = match current_lang() {
+        Lang::ZhCn => r#"
+            window, popover, tooltip, dialog, menu, .background {
+                font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", "PingFang SC", "Noto Sans SC", "WenQuanYi Micro Hei", sans-serif;
+            }
+        "#,
+        Lang::ZhTw => r#"
+            window, popover, tooltip, dialog, menu, .background {
+                font-family: "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans CJK TC", "Source Han Sans TC", "PingFang TC", "Noto Sans TC", "WenQuanYi Zen Hei", sans-serif;
+            }
+        "#,
+        _ => "",
+    };
+    if !zh_font_css.is_empty() {
+        let font_provider = gtk::CssProvider::new();
+        font_provider.load_from_data(zh_font_css);
+        if let Some(display) = gdk::Display::default() {
+            gtk::style_context_add_provider_for_display(&display, &font_provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+        }
+    }
     if let Some(display) = gdk::Display::default() {
         gtk::style_context_add_provider_for_display(&display, &provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
     }
-    let is_ar = is_arabic_system();
-    gtk::Widget::set_default_direction(if is_ar { gtk::TextDirection::Rtl } else { gtk::TextDirection::Ltr });
+    let is_ar = is_rtl();
+    gtk::Widget::set_default_direction(if is_rtl() { gtk::TextDirection::Rtl } else { gtk::TextDirection::Ltr });
     let caps = FfmpegCapabilities::detect();
     let selected_file: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
     let selected_files: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
@@ -2045,17 +1973,17 @@ fn build_ui(app: &adw::Application) {
 
     let about_btn = Button::from_icon_name("help-about-symbolic");
     about_btn.add_css_class("flat");
-    about_btn.set_tooltip_text(Some(if is_ar { "عن البرنامج (FFmpeg Studio)" } else { "About FFmpeg Studio" }));
+    about_btn.set_tooltip_text(Some( t("عن البرنامج (FFmpeg Studio)", "About FFmpeg Studio", "关于 FFmpeg Studio", "關於 FFmpeg Studio") ));
     header.pack_start(&about_btn);
 
     let settings_btn = Button::from_icon_name("preferences-system-symbolic");
     settings_btn.add_css_class("flat");
-    settings_btn.set_tooltip_text(Some(if is_ar { "الإعدادات (المظهر واللغة)" } else { "Settings (Theme & Language)" }));
+    settings_btn.set_tooltip_text(Some( t("الإعدادات (المظهر واللغة)", "Settings (Theme & Language)", "设置（主题与语言）", "設定（主題與語言）") ));
     header.pack_start(&settings_btn);
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.6.2")
+        .title("FFmpeg Studio v0.6.3")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -2103,17 +2031,16 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.6.2")
+                .version("0.6.3")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
+                .translator_credits("简体中文 / 繁體中文: Cheungyung Ngai (cheungyungngai@gmail.com)\nالعربية: Alsawagh8")
                 .website("https://github.com/Alsawagh8/ffmpeg-studio")
                 .issue_url("https://github.com/Alsawagh8/ffmpeg-studio/issues")
                 .license_type(gtk::License::Gpl30)
-                .comments(&format!("{}\n\n🎬 {}", if is_ar {
-                    "واجهة رسومية حديثة وسريعة تضع بين يديك كامل مزايا وترميزات وفلاتر FFmpeg بضغطة زر، مع دعم كامل لتسريع كروت الشاشة (VAAPI / NVENC / QSV / AMF / Vulkan) والمعالجات."
-                } else {
-                    "A modern, fast graphical interface putting the full power, encoders, and filters of FFmpeg at your fingertips, with full support for GPU hardware acceleration (VAAPI / NVENC / QSV / AMF / Vulkan) and multi-core CPUs."
-                }, new_std_cmd("ffmpeg").arg("-version").output().ok().and_then(|o| String::from_utf8_lossy(&o.stdout).lines().next().map(|l| l.to_string())).unwrap_or_else(|| "FFmpeg not found".into())))
+                .comments(&format!("{}\n\n🎬 {}", 
+                    t("واجهة رسومية حديثة وسريعة تضع بين يديك كامل مزايا وترميزات وفلاتر FFmpeg بضغطة زر، مع دعم كامل لتسريع كروت الشاشة (VAAPI / NVENC / QSV / AMF / Vulkan) والمعالجات.", "A modern, fast graphical interface putting the full power, encoders, and filters of FFmpeg at your fingertips, with full support for GPU hardware acceleration (VAAPI / NVENC / QSV / AMF / Vulkan) and multi-core CPUs.", "现代、快速的图形界面，让 FFmpeg 全部功能、编码器与滤镜触手可及，全面支持 GPU 硬件加速（VAAPI / NVENC / QSV / AMF / Vulkan）与多核 CPU。", "現代、快速的圖形介面，讓 FFmpeg 全部功能、編碼器與濾鏡觸手可及，全面支援 GPU 硬體加速（VAAPI / NVENC / QSV / AMF / Vulkan）與多核心 CPU。")
+                , new_std_cmd("ffmpeg").arg("-version").output().ok().and_then(|o| String::from_utf8_lossy(&o.stdout).lines().next().map(|l| l.to_string())).unwrap_or_else(|| "FFmpeg not found".into())))
                 .build();
             about.present();
         });
@@ -2127,9 +2054,9 @@ fn build_ui(app: &adw::Application) {
             let dlg = adw::Window::builder()
                 .transient_for(&win_set)
                 .modal(true)
-                .title(if is_ar { "⚙️ الإعدادات" } else { "⚙️ Settings" })
+                .title( t("⚙️ الإعدادات", "⚙️ Settings", "⚙️ 设置", "⚙️ 設定") )
                 .default_width(420)
-                .default_height(260)
+                .default_height(320)
                 .build();
             let root = Box::builder().orientation(Orientation::Vertical).spacing(12).build();
             let hb = adw::HeaderBar::new();
@@ -2137,26 +2064,31 @@ fn build_ui(app: &adw::Application) {
 
             let content = Box::builder().orientation(Orientation::Vertical).spacing(12).margin_top(12).margin_bottom(16).margin_start(16).margin_end(16).build();
 
-            let th_lbl = Label::builder().label(if is_ar { "🎨 مظهر الواجهة (Theme):" } else { "🎨 Appearance (Theme):" }).xalign(0.0).build();
+            let th_lbl = Label::builder().label( t("🎨 مظهر الواجهة (Theme):", "🎨 Appearance (Theme):", "🎨 外观（主题）：", "🎨 外觀（主題）：") ).xalign(0.0).build();
             th_lbl.add_css_class("heading");
-            let th_dd = DropDown::from_strings(if is_ar {
-                &["حسب النظام (System Default)", "الوضع الليلي (Dark Mode)", "الوضع النهاري (Light Mode)"]
-            } else {
-                &["System Default", "Dark Mode", "Light Mode"]
+            let th_dd = DropDown::from_strings(match current_lang() {
+                Lang::Ar => &["حسب النظام (System Default)", "الوضع الليلي (Dark Mode)", "الوضع النهاري (Light Mode)"],
+                Lang::ZhCn => &["跟随系统 (System Default)", "深色模式 (Dark Mode)", "浅色模式 (Light Mode)"],
+                Lang::ZhTw => &["跟隨系統 (System Default)", "深色模式 (Dark Mode)", "淺色模式 (Light Mode)"],
+                Lang::En => &["System Default", "Dark Mode", "Light Mode"],
             });
             th_dd.set_selected(match cur_th.borrow().as_str() { "dark" => 1, "light" => 2, _ => 0 });
 
-            let lg_lbl = Label::builder().label(if is_ar { "🌐 لغة البرنامج (Interface Language):" } else { "🌐 Interface Language:" }).xalign(0.0).build();
+            let lg_lbl = Label::builder().label( t("🌐 لغة البرنامج (Interface Language):", "🌐 Interface Language:", "🌐 界面语言：", "🌐 介面語言：") ).xalign(0.0).build();
             lg_lbl.add_css_class("heading");
-            let lg_dd = DropDown::from_strings(if is_ar {
-                &["تلقائي حسب النظام (System Auto)", "العربية (Arabic)", "English (الإنجليزية)"]
-            } else {
-                &["System Auto", "العربية (Arabic)", "English"]
+            let lg_dd = DropDown::from_strings(match current_lang() {
+                Lang::Ar => &["تلقائي حسب النظام (System Auto)", "العربية (Arabic)", "English (الإنجليزية)", "简体中文 (Simplified Chinese)", "繁體中文 (Traditional Chinese)"],
+                Lang::ZhCn => &["自动检测系统语言 (System Auto)", "العربية (Arabic)", "English (英语)", "简体中文 (Simplified Chinese)", "繁體中文 (Traditional Chinese)"],
+                Lang::ZhTw => &["自動偵測系統語言 (System Auto)", "العربية (Arabic)", "English (英語)", "简体中文 (Simplified Chinese)", "繁體中文 (Traditional Chinese)"],
+                Lang::En => &["System Auto", "العربية (Arabic)", "English", "简体中文 (Simplified Chinese)", "繁體中文 (Traditional Chinese)"],
             });
-            lg_dd.set_selected(match cur_lg.borrow().as_str() { "ar" => 1, "en" => 2, _ => 0 });
+            lg_dd.set_selected(match cur_lg.borrow().as_str() {
+                "ar" => 1, "en" => 2, "zh_CN" | "zh-CN" | "zh_Hans" | "zh-Hans" => 3,
+                "zh_TW" | "zh-TW" | "zh_Hant" | "zh-Hant" => 4, _ => 0,
+            });
 
             let note_lbl = Label::builder()
-                .label(if is_ar { "ℹ️ ملاحظة: تغيير المظهر يُطبّق فوراً، وتغيير اللغة يُطبّق عند إعادة فتح البرنامج." } else { "ℹ️ Note: Theme applies immediately; language change takes effect after restarting the app." })
+                .label( t("ℹ️ ملاحظة: تغيير المظهر يُطبّق فوراً، وتغيير اللغة يُطبّق عند إعادة فتح البرنامج.", "ℹ️ Note: Theme applies immediately; language change takes effect after restarting the app.", "ℹ️ 注意：主题立即生效；更改语言需重启程序后生效。", "ℹ️ 注意：主題立即生效；變更語言需重新啟動程式後生效。") )
                 .xalign(0.0).wrap(true).build();
 
             let (ct1, cl1) = (cur_th.clone(), cur_lg.clone());
@@ -2174,14 +2106,17 @@ fn build_ui(app: &adw::Application) {
 
             let (ct2, cl2, nl2) = (cur_th.clone(), cur_lg.clone(), note_lbl.clone());
             lg_dd.connect_selected_notify(move |dd| {
-                let val = match dd.selected() { 1 => "ar", 2 => "en", _ => "auto" };
+                let val = match dd.selected() {
+                    1 => "ar", 2 => "en", 3 => "zh_CN", 4 => "zh_TW", _ => "auto",
+                };
                 *cl2.borrow_mut() = val.to_string();
                 save_user_settings(&ct2.borrow(), val);
-                match val {
-                    "ar" => nl2.set_text("ℹ️ يجب إعادة فتح البرنامج لتطبيق اللغة المختارة"),
-                    "en" => nl2.set_text("ℹ️ Restart the app to apply the selected language"),
-                    _ => nl2.set_text(if is_ar { "ℹ️ يجب إعادة فتح البرنامج لتطبيق اللغة المختارة" } else { "ℹ️ Restart the app to apply the selected language" }),
-                }
+                nl2.set_text(t(
+                    "ℹ️ يجب إعادة فتح البرنامج لتطبيق اللغة المختارة",
+                    "ℹ️ Restart the app to apply the selected language",
+                    "ℹ️ 请重启程序以应用所选语言",
+                    "ℹ️ 請重新啟動程式以套用所選語言",
+                ));
             });
 
             content.append(&th_lbl);
@@ -2197,14 +2132,14 @@ fn build_ui(app: &adw::Application) {
 
     // --- Tab 1: File & Format ---
     let general_box = make_tab_box();
-    let select_btn = make_icon_btn("document-open-symbolic", if is_arabic_system() { "اختر ملف المصدر (أو اسحب الملف وأفلته هنا)" } else { "Select Source File (or Drag & Drop here)" });
+    let select_btn = make_icon_btn("document-open-symbolic",  t("اختر ملف المصدر (أو اسحب الملف وأفلته هنا)", "Select Source File (or Drag & Drop here)", "选择源文件（或将文件拖放至此）", "選擇來源檔案（或將檔案拖放至此）") );
     if let Some(hb) = select_btn.child().and_downcast::<Box>() {
         if let Some(lbl) = hb.last_child().and_downcast::<Label>() {
             lbl.set_wrap(true);
             lbl.set_justify(gtk::Justification::Center);
         }
     }
-    let file_label = Label::new(Some((if is_arabic_system() { "لم يتم اختيار ملف" } else { "No file selected" })));
+    let file_label = Label::new(Some(( t("لم يتم اختيار ملف", "No file selected", "未选择文件", "未選擇檔案") )));
     file_label.set_wrap(true);
 
     let format_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).margin_start(2).margin_end(2).build();
@@ -2227,12 +2162,13 @@ fn build_ui(app: &adw::Application) {
                 }
                 return;
             }
-            if !expanded_flag.get() && (cur_txt == "أخرى..." || cur_txt == "Other...") {
+            let other_lbl = t("أخرى...", "Other...", "其他...", "其他...");
+            if !expanded_flag.get() && cur_txt == other_lbl {
                 expanded_flag.set(true);
                 let restore_idx = last_valid_idx.get();
                 if let Some(sl) = dd.model().and_downcast::<StringList>() {
                     let pos = dd.selected();
-                    let hdr = if is_arabic_system() { "__HDR__4. أخرى" } else { "__HDR__4. Other" };
+                    let hdr =  t("__HDR__4. أخرى", "__HDR__4. Other", "__HDR__4. 其他", "__HDR__4. 其他") ;
                     let mut add_items: Vec<&str> = Vec::with_capacity(extra_fmts.len() + 1);
                     add_items.push(hdr);
                     for x in &extra_fmts {
@@ -2252,25 +2188,25 @@ fn build_ui(app: &adw::Application) {
     }
     format_dropdown.set_hexpand(true);
     format_dropdown.set_size_request(110, -1);
-    let format_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label(if is_arabic_system() { "خيارات الصيغة" } else { "Format Options" }).build()).build();
+    let format_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label( t("خيارات الصيغة", "Format Options", "格式选项", "格式選項") ).build()).build();
     format_row.append(&format_dropdown);
     format_row.append(&format_help_btn);
 
     let output_name_entry = Entry::builder()
-        .placeholder_text((if is_arabic_system() { "اختر مجلد الحفظ أو اتركه فارغاً للحفظ بجانب المصدر" } else { "Choose output folder or leave empty for auto Name(1).ext" }))
+        .placeholder_text(( t("اختر مجلد الحفظ أو اتركه فارغاً للحفظ بجانب المصدر", "Choose output folder or leave empty for auto Name(1).ext", "选择输出文件夹，或留空以自动命名为 名称(1).扩展名", "選擇輸出資料夾，或留空以自動命名為 名稱(1).副檔名") ))
         .hexpand(true)
         .width_chars(12)
         .build();
-    let out_pick_dir_btn = make_icon_btn("folder-open-symbolic", if is_arabic_system() { "اختر مجلد" } else { "Choose Folder" });
+    let out_pick_dir_btn = make_icon_btn("folder-open-symbolic",  t("اختر مجلد", "Choose Folder", "选择文件夹", "選擇資料夾") );
     let out_clear_btn = Button::from_icon_name("edit-clear-symbolic");
-    out_clear_btn.set_tooltip_text(Some(if is_arabic_system() { "مسح المسار المخصص" } else { "Clear custom output path" }));
+    out_clear_btn.set_tooltip_text(Some( t("مسح المسار المخصص", "Clear custom output path", "清除自定义输出路径", "清除自訂輸出路徑") ));
     let out_row = Box::builder().orientation(Orientation::Horizontal).spacing(6).build();
     out_row.append(&output_name_entry);
     out_row.append(&out_pick_dir_btn);
     out_row.append(&out_clear_btn);
 
-    let dir_rt = if is_arabic_system() { gtk::TextDirection::Rtl } else { gtk::TextDirection::Ltr };
-    let media_info_label = Label::new(Some((if is_arabic_system() { "معلومات الملف ستظهر هنا..." } else { "Media information will appear here..." })));
+    let dir_rt = if is_rtl() { gtk::TextDirection::Rtl } else { gtk::TextDirection::Ltr };
+    let media_info_label = Label::new(Some(( t("معلومات الملف ستظهر هنا...", "Media information will appear here...", "媒体信息将显示在此处...", "媒體資訊將顯示於此處...") )));
     media_info_label.set_direction(dir_rt);
     media_info_label.set_wrap(false);
     media_info_label.set_ellipsize(gtk::pango::EllipsizeMode::End);
@@ -2299,7 +2235,7 @@ fn build_ui(app: &adw::Application) {
 
     general_box.append(&select_btn);
     general_box.append(&file_label);
-    general_box.append(&Label::new(Some((if is_arabic_system() { "صيغة الإخراج (Format):" } else { "Output Format:" }))));
+    general_box.append(&Label::new(Some(( t("صيغة الإخراج (Format):", "Output Format:", "输出格式：", "輸出格式：") ))));
     general_box.append(&format_row);
     let rgb264_fmt_warn = Box::builder().orientation(Orientation::Horizontal).spacing(6).build();
     let rgb264_fmt_ico = gtk::Image::from_icon_name("dialog-warning-symbolic");
@@ -2312,9 +2248,9 @@ fn build_ui(app: &adw::Application) {
     rgb264_fmt_warn.add_css_class("warning");
     rgb264_fmt_warn.set_visible(false);
     general_box.append(&rgb264_fmt_warn);
-    general_box.append(&Label::new(Some((if is_arabic_system() { "مسار الحفظ المخصص:" } else { "Custom Output Path:" }))));
+    general_box.append(&Label::new(Some(( t("مسار الحفظ المخصص:", "Custom Output Path:", "自定义输出路径：", "自訂輸出路徑：") ))));
     general_box.append(&out_row);
-    general_box.append(&Label::new(Some((if is_arabic_system() { "تفاصيل الملف (ffprobe):" } else { "Media Details (ffprobe):" }))));
+    general_box.append(&Label::new(Some(( t("تفاصيل الملف (ffprobe):", "Media Details (ffprobe):", "媒体详情 (ffprobe)：", "媒體詳細資料 (ffprobe)：") ))));
     let split_area = Box::builder()
         .orientation(Orientation::Horizontal)
         .spacing(12)
@@ -2334,7 +2270,7 @@ fn build_ui(app: &adw::Application) {
         .css_classes(["card"])
         .build();
     preview_slot.set_size_request(-1, 240);
-    let prev_hint = Label::new(Some(if is_ar { "🖼️ منطقة معاينة لقطات الفيديو" } else { "🖼️ Video Preview Frames Area" }));
+    let prev_hint = Label::new(Some( t("🖼️ منطقة معاينة لقطات الفيديو", "🖼️ Video Preview Frames Area", "🖼️ 视频预览帧区域", "🖼️ 影片預覽影格區域") ));
     prev_hint.set_vexpand(true);
     prev_hint.set_opacity(0.45);
     preview_slot.append(&prev_hint);
@@ -2345,7 +2281,7 @@ fn build_ui(app: &adw::Application) {
     split_area.append(&info_scroll);
     split_area.append(&preview_slot);
     general_box.append(&split_area);
-    view_stack.add_titled_with_icon(&wrap_in_scroll(&general_box), Some("general"), if is_ar { "الملف والصيغة" } else { "File & Format" }, "folder-open-symbolic");
+    view_stack.add_titled_with_icon(&wrap_in_scroll(&general_box), Some("general"),  t("الملف والصيغة", "File & Format", "文件与格式", "檔案與格式") , "folder-open-symbolic");
 
     // --- Tab 2: Video ---
     let video_box = make_tab_box();
@@ -2367,62 +2303,50 @@ fn build_ui(app: &adw::Application) {
     });
     video_dropdown.set_factory(Some(&vd_fac));
     video_dropdown.set_hexpand(true);
-    let video_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label(if is_arabic_system() { "خيارات الترميز" } else { "Codec Options" }).build()).build();
-    let trim_btn = make_scissors_btn(if is_ar { "قص الفيديو" } else { "Trim Video" });
-    trim_btn.set_tooltip_text(Some(if is_ar { "فتح استوديو قص الفيديو بالثواني وأجزاء الثانية" } else { "Open precision Video Trim Studio" }));
+    let video_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label( t("خيارات الترميز", "Codec Options", "编码器选项", "編碼器選項") ).build()).build();
+    let trim_btn = make_scissors_btn( t("قص الفيديو", "Trim Video", "裁剪视频", "裁剪影片") );
+    trim_btn.set_tooltip_text(Some( t("فتح استوديو قص الفيديو بالثواني وأجزاء الثانية", "Open precision Video Trim Studio", "打开精准视频裁剪工作室", "開啟精準影片裁剪工作室") ));
     video_row.append(&video_dropdown);
     video_row.append(&trim_btn);
     video_row.append(&video_help_btn);
 
-    let crf_entry = Entry::builder().placeholder_text((if is_arabic_system() { "مثال: 23 (أو 30 لـ svtav1)" } else { "e.g. 23 (or 30 for svtav1)" })).build();
-    let v_bitrate_entry = Entry::builder().placeholder_text((if is_arabic_system() { "مثال: 5000k" } else { "e.g. 5000k" })).build();
-    let fps_entry = Entry::builder().placeholder_text((if is_arabic_system() { "مثال: 30 أو 60" } else { "e.g. 30 or 60" })).build();
+    let crf_entry = Entry::builder().placeholder_text(( t("مثال: 23 (أو 30 لـ svtav1)", "e.g. 23 (or 30 for svtav1)", "例如 23（svtav1 可用 30）", "例如 23（svtav1 可用 30）") )).build();
+    let v_bitrate_entry = Entry::builder().placeholder_text(( t("مثال: 5000k", "e.g. 5000k", "例如 5000k", "例如 5000k") )).build();
+    let fps_entry = Entry::builder().placeholder_text(( t("مثال: 30 أو 60", "e.g. 30 or 60", "例如 30 或 60", "例如 30 或 60") )).build();
 
-    let preset_label = Label::new(Some((if is_arabic_system() { "سرعة الضغط (-preset):" } else { "Encoding Speed (-preset):" })));
+    let preset_label = Label::new(Some(( t("سرعة الضغط (-preset):", "Encoding Speed (-preset):", "编码速度 (-preset)：", "編碼速度 (-preset)：") )));
     let preset_dropdown = DropDown::new(
-        Some(StringList::new(&[(if is_arabic_system() { "غير متاح لهذا الترميز" } else { "Not available for this codec" })])),
+        Some(StringList::new(&[( t("غير متاح لهذا الترميز", "Not available for this codec", "此编码器不支持", "此編碼器不支援") )])),
         gtk::Expression::NONE,
     );
     preset_dropdown.set_sensitive(false);
 
     let extra_v_args = Entry::builder()
-        .placeholder_text((if is_arabic_system() { "وسائط فيديو إضافية (مثال: -pix_fmt yuv420p)" } else { "Extra video flags (e.g. -pix_fmt yuv420p)" }))
+        .placeholder_text(( t("وسائط فيديو إضافية (مثال: -pix_fmt yuv420p)", "Extra video flags (e.g. -pix_fmt yuv420p)", "附加视频参数（如 -pix_fmt yuv420p）", "附加影片參數（如 -pix_fmt yuv420p）") ))
         .build();
 
-    video_box.append(&Label::new(Some((if is_arabic_system() { "ترميز الفيديو (-c:v):" } else { "Video Codec (-c:v):" }))));
+    video_box.append(&Label::new(Some(( t("ترميز الفيديو (-c:v):", "Video Codec (-c:v):", "视频编码器 (-c:v)：", "影片編碼器 (-c:v)：") ))));
     video_box.append(&video_row);
     let trim_start_entry = Entry::new();
     let trim_end_entry = Entry::new();
-    video_box.append(&Label::new(Some((if is_arabic_system() { "معامل الجودة (-crf / CQ / QP):" } else { "Quality Factor (-crf / CQ / QP):" }))));
+    video_box.append(&Label::new(Some(( t("معامل الجودة (-crf / CQ / QP):", "Quality Factor (-crf / CQ / QP):", "质量因子 (-crf / CQ / QP)：", "品質因子 (-crf / CQ / QP)：") ))));
     let crf_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
-    let crf_items: Vec<&str> = if is_ar {
+    let crf_items: Vec<&str> = 
         vec![
-            "افتراضي (Default)",
-            "14 - جودة شبه أصلية (Near Lossless)",
-            "18 - جودة سينمائية فائقة (Visually Lossless)",
-            "20 - جودة عالية جداً (High Quality)",
-            "22 - موصى به / متوازن ممتاز (Recommended)",
-            "24 - جودة جيدة وحجم أصغر (Balanced)",
-            "28 - ضغط عالٍ للويب (Compact / Web)",
-            "32 - حجم صغير جداً (Small Size)",
-            "✏️ مخصص (Custom)...",
+            t("افتراضي (Default)", "Default", "默认", "預設"),
+            t("14 - جودة شبه أصلية (Near Lossless)", "14 - Near Lossless", "14 - 接近无损", "14 - 接近無損"),
+            t("18 - جودة سينمائية فائقة (Visually Lossless)", "18 - Visually Lossless (Cinema)", "18 - 视觉无损（电影级）", "18 - 視覺無損（電影級）"),
+            t("20 - جودة عالية جداً (High Quality)", "20 - High Quality", "20 - 高质量", "20 - 高品質"),
+            t("22 - موصى به / متوازن ممتاز (Recommended)", "22 - Recommended (Sweet Spot)", "22 - 推荐（最佳平衡点）", "22 - 建議（最佳平衡點）"),
+            t("24 - جودة جيدة وحجم أصغر (Balanced)", "24 - Balanced (Smaller Size)", "24 - 均衡（体积更小）", "24 - 均衡（體積更小）"),
+            t("28 - ضغط عالٍ للويب (Compact / Web)", "28 - Compact / Web", "28 - 紧凑 / 网络分享", "28 - 緊湊 / 網路分享"),
+            t("32 - حجم صغير جداً (Small Size)", "32 - Very Small Size", "32 - 极小体积", "32 - 極小體積"),
+            t("✏️ مخصص (Custom)...", "✏️ Custom...", "✏️ 自定义...", "✏️ 自訂..."),
         ]
-    } else {
-        vec![
-            "Default",
-            "14 - Near Lossless",
-            "18 - Visually Lossless (Cinema)",
-            "20 - High Quality",
-            "22 - Recommended (Sweet Spot)",
-            "24 - Balanced (Smaller Size)",
-            "28 - Compact / Web",
-            "32 - Very Small Size",
-            "✏️ Custom...",
-        ]
-    };
+    ;
     let crf_dd = DropDown::new(Some(StringList::new(&crf_items)), gtk::Expression::NONE);
     crf_dd.set_hexpand(true);
-    crf_entry.set_placeholder_text(Some(if is_ar { "اكتب الرقم (مثال: 19)" } else { "Value (e.g. 19)" }));
+    crf_entry.set_placeholder_text(Some( t("اكتب الرقم (مثال: 19)", "Value (e.g. 19)", "数值（例如 19）", "數值（例如 19）") ));
     crf_entry.set_width_chars(10);
     crf_entry.set_visible(false);
     {
@@ -2447,33 +2371,31 @@ fn build_ui(app: &adw::Application) {
     crf_row.append(&crf_dd);
     crf_row.append(&crf_entry);
     video_box.append(&crf_row);
-    video_box.append(&Label::new(Some((if is_arabic_system() { "معدل البت (-b:v):" } else { "Video Bitrate (-b:v):" }))));
+    video_box.append(&Label::new(Some(( t("معدل البت (-b:v):", "Video Bitrate (-b:v):", "视频比特率 (-b:v)：", "影片位元率 (-b:v)：") ))));
     video_box.append(&v_bitrate_entry);
-    video_box.append(&Label::new(Some((if is_arabic_system() { "معدل الإطارات (-r):" } else { "Frame Rate (-r):" }))));
+    video_box.append(&Label::new(Some(( t("معدل الإطارات (-r):", "Frame Rate (-r):", "帧率 (-r)：", "影格率 (-r)：") ))));
     video_box.append(&fps_entry);
     video_box.append(&preset_label);
     video_box.append(&preset_dropdown);
     let pix_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
-    let pix_dd = DropDown::new(Some(StringList::new(&if is_ar { vec!["عمق الألوان: 8-bit (افتراضي)","10-bit","12-bit","تلقائي حسب المصدر"] } else { vec!["Color Depth: 8-bit (Default)","10-bit","12-bit","Auto (Source)"] })), gtk::Expression::NONE);
+    let pix_dd = DropDown::new(Some(StringList::new(& vec![t("عمق الألوان: 8-bit (افتراضي)", "Color Depth: 8-bit (Default)", "色深：8-bit（默认）", "色深：8-bit（預設）"),t("10-bit", "10-bit", "10-bit", "10-bit"),t("12-bit", "12-bit", "12-bit", "12-bit"),t("تلقائي حسب المصدر", "Auto (Source)", "自动（跟随源）", "自動（跟隨來源）")] )), gtk::Expression::NONE);
     pix_dd.set_hexpand(true);
-    let chroma_dd = DropDown::new(Some(StringList::new(&if is_ar { vec!["تنسيق البكسل: 4:2:0 (قياسي)","4:2:2 (احترافي)","4:4:4 (كامل)"] } else { vec!["Chroma: 4:2:0 (Standard)","Chroma: 4:2:2 (Pro)","Chroma: 4:4:4 (Full)"] })), gtk::Expression::NONE);
+    let chroma_dd = DropDown::new(Some(StringList::new(& vec![t("تنسيق البكسل: 4:2:0 (قياسي)", "Chroma: 4:2:0 (Standard)", "色度采样：4:2:0（标准）", "色度取樣：4:2:0（標準）"),t("4:2:2 (احترافي)", "Chroma: 4:2:2 (Pro)", "色度采样：4:2:2（专业）", "色度取樣：4:2:2（專業）"),t("4:4:4 (كامل)", "Chroma: 4:4:4 (Full)", "色度采样：4:4:4（完整）", "色度取樣：4:4:4（完整）")] )), gtk::Expression::NONE);
     chroma_dd.set_hexpand(true);
     pix_row.append(&pix_dd);
     pix_row.append(&chroma_dd);
     video_box.append(&pix_row);
     let chroma_warn = Box::builder().orientation(Orientation::Horizontal).spacing(6).build();
     let warn_ico = gtk::Image::from_icon_name("dialog-warning-symbolic");
-    let warn_lbl = Label::new(Some(if is_ar {
-        "الترميز المختار لا يدعم 4:2:2 أو 4:4:4 على هذا العتاد؛ اختر (libx265 / libx264 / libaom-av1) أو Intel QSV للحصول على 4:2:2 أو 4:4:4."
-    } else {
-        "The selected encoder does not support 4:2:2 or 4:4:4 here; choose (libx265 / libx264 / libaom-av1) or Intel QSV for 4:2:2 or 4:4:4."
-    }));
+    let warn_lbl = Label::new(Some(
+        t("الترميز المختار لا يدعم 4:2:2 أو 4:4:4 على هذا العتاد؛ اختر (libx265 / libx264 / libaom-av1) أو Intel QSV للحصول على 4:2:2 أو 4:4:4.", "The selected encoder does not support 4:2:2 or 4:4:4 here; choose (libx265 / libx264 / libaom-av1) or Intel QSV for 4:2:2 or 4:4:4.", "当前所选编码器不支持 4:2:2 或 4:4:4；如需 4:2:2 或 4:4:4，请选择 (libx265 / libx264 / libaom-av1) 或 Intel QSV。", "目前所選編碼器不支援 4:2:2 或 4:4:4；如需 4:2:2 或 4:4:4，請選擇 (libx265 / libx264 / libaom-av1) 或 Intel QSV。")
+    ));
     warn_lbl.set_wrap(true);
     warn_lbl.set_hexpand(true);
     let chroma_close = Button::from_icon_name("window-close-symbolic");
     chroma_close.add_css_class("flat");
     chroma_close.set_valign(gtk::Align::Center);
-    chroma_close.set_tooltip_text(Some(if is_ar { "إغلاق التحذير" } else { "Dismiss warning" }));
+    chroma_close.set_tooltip_text(Some( t("إغلاق التحذير", "Dismiss warning", "关闭警告", "關閉警告") ));
     {
         let cw_c = chroma_warn.clone();
         chroma_close.connect_clicked(move |_| cw_c.set_visible(false));
@@ -2493,7 +2415,7 @@ fn build_ui(app: &adw::Application) {
     let rgb264_close = Button::from_icon_name("window-close-symbolic");
     rgb264_close.add_css_class("flat");
     rgb264_close.set_valign(gtk::Align::Center);
-    rgb264_close.set_tooltip_text(Some(if is_ar { "إغلاق التحذير" } else { "Dismiss warning" }));
+    rgb264_close.set_tooltip_text(Some( t("إغلاق التحذير", "Dismiss warning", "关闭警告", "關閉警告") ));
     {
         let w_c = rgb264_warn.clone();
         rgb264_close.connect_clicked(move |_| w_c.set_visible(false));
@@ -2534,11 +2456,9 @@ fn build_ui(app: &adw::Application) {
             let supported_fmts = ["mkv", "matroska", "mp4", "mov", "avi", "ts", "mpegts", "m2ts", "flv", "nut", "ismv"];
             let bad_fmt = !fmt_tok.is_empty() && !supported_fmts.contains(&fmt_tok.as_str());
             if bad_fmt {
-                let fmsg = if is_ar {
-                    format!("تحذير: ترميز libx264rgb لا يدعم صيغة ({})؛ يُنصح باستخدام حاوية mkv أو mp4 أو mov أو avi.", fmt_tok)
-                } else {
-                    format!("Warning: libx264rgb does not support container ({}); use mkv, mp4, mov, or avi instead.", fmt_tok)
-                };
+                let fmsg = 
+                    tf!("تحذير: ترميز libx264rgb لا يدعم صيغة ({})؛ يُنصح باستخدام حاوية mkv أو mp4 أو mov أو avi.", "Warning: libx264rgb does not support container ({}); use mkv, mp4, mov, or avi instead.", "警告：libx264rgb 不支持容器 ({})；请改用 mkv、mp4、mov 或 avi。", "警告：libx264rgb 不支援容器 ({})；請改用 mkv、mp4、mov 或 avi。", fmt_tok)
+                ;
                 lf_u.set_text(&fmsg);
                 wf_u.set_visible(true);
             } else {
@@ -2549,21 +2469,15 @@ fn build_ui(app: &adw::Application) {
                 return;
             }
             let msg = match (bad_pix, bad_fmt) {
-                (true, true) => if is_ar {
-                    format!("تحذير: ترميز libx264rgb يدعم عمق 8-bit وتنسيق 4:4:4 فقط، كما أن صيغة ({}) غير مدعومة (استخدم mkv أو mp4 أو mov أو avi).", fmt_tok)
-                } else {
-                    format!("Warning: libx264rgb only supports 8-bit 4:4:4, and container ({}) is unsupported (use mkv, mp4, mov, or avi).", fmt_tok)
-                },
-                (true, false) => if is_ar {
-                    "تحذير: ترميز libx264rgb يدعم عمق 8-bit وتنسيق 4:4:4 (RGB) فقط؛ أي إعداد آخر غير مدعوم رسمياً.".to_string()
-                } else {
-                    "Warning: libx264rgb only supports 8-bit 4:4:4 (RGB); other bit depths or chroma settings are not natively supported.".to_string()
-                },
-                (false, true) => if is_ar {
-                    format!("تحذير: ترميز libx264rgb لا يدعم صيغة ({})؛ يُنصح باستخدام حاوية mkv أو mp4 أو mov أو avi.", fmt_tok)
-                } else {
-                    format!("Warning: libx264rgb does not support container ({}); use mkv, mp4, mov, or avi instead.", fmt_tok)
-                },
+                (true, true) => 
+                    tf!("تحذير: ترميز libx264rgb يدعم عمق 8-bit وتنسيق 4:4:4 فقط، كما أن صيغة ({}) غير مدعومة (استخدم mkv أو mp4 أو mov أو avi).", "Warning: libx264rgb only supports 8-bit 4:4:4, and container ({}) is unsupported (use mkv, mp4, mov, or avi).", "警告：libx264rgb 仅支持 8-bit 4:4:4，且不支持容器 ({})（请使用 mkv、mp4、mov 或 avi）。", "警告：libx264rgb 僅支援 8-bit 4:4:4，且不支援容器 ({})（請使用 mkv、mp4、mov 或 avi）。", fmt_tok)
+                ,
+                (true, false) => 
+                    t("تحذير: ترميز libx264rgb يدعم عمق 8-bit وتنسيق 4:4:4 (RGB) فقط؛ أي إعداد آخر غير مدعوم رسمياً.", "Warning: libx264rgb only supports 8-bit 4:4:4 (RGB); other bit depths or chroma settings are not natively supported.", "警告：libx264rgb 仅支持 8-bit 4:4:4 (RGB)；原生不支持其他色深或色度采样设置。", "警告：libx264rgb 僅支援 8-bit 4:4:4 (RGB)；原生不支援其他色深或色度取樣設定。").to_string()
+                ,
+                (false, true) => 
+                    tf!("تحذير: ترميز libx264rgb لا يدعم صيغة ({})؛ يُنصح باستخدام حاوية mkv أو mp4 أو mov أو avi.", "Warning: libx264rgb does not support container ({}); use mkv, mp4, mov, or avi instead.", "警告：libx264rgb 不支持容器 ({})；请改用 mkv、mp4、mov 或 avi。", "警告：libx264rgb 不支援容器 ({})；請改用 mkv、mp4、mov 或 avi。", fmt_tok)
+                ,
                 (false, false) => String::new(),
             };
             l_u.set_text(&msg);
@@ -2581,40 +2495,28 @@ fn build_ui(app: &adw::Application) {
         update_rgb264_warn();
     }
 
-    video_box.append(&Label::new(Some((if is_arabic_system() { "خيارات فيديو مخصصة:" } else { "Custom Video Flags:" }))));
+    video_box.append(&Label::new(Some(( t("خيارات فيديو مخصصة:", "Custom Video Flags:", "自定义视频参数：", "自訂影片參數：") ))));
     video_box.append(&extra_v_args);
 
     let decomp_sep = gtk::Separator::new(Orientation::Horizontal);
     decomp_sep.set_margin_top(8);
     video_box.append(&decomp_sep);
-    let decomp_lbl = make_section_heading("emblem-synchronizing-symbolic", if is_ar { "فك الضغط وإعادة ضغط الفيديو (Decompress & Smart Re-Compress)" } else { "Video Decompress & Smart Re-Compress" });
+    let decomp_lbl = make_section_heading("emblem-synchronizing-symbolic",  t("فك الضغط وإعادة ضغط الفيديو (Decompress & Smart Re-Compress)", "Video Decompress & Smart Re-Compress", "视频无损解压与智能重压缩", "影片無損解壓與智慧重壓縮") );
     video_box.append(&decomp_lbl);
 
-    let decomp_dd = DropDown::from_strings(if is_ar {
+    let decomp_dd = DropDown::from_strings(
         &[
-            "اختر قالب فك ضغط وسيط أو إعادة ضغط...",
-            "🗜️ فك ضغط بدون فقدان جودة — Lossless FFV1 (للأرشفة والمونتاج - MKV)",
-            "[GPU] فك ضغط فائق السرعة — Lossless UTVideo (MKV)",
-            "🎬 فك ضغط مونتاج احترافي — Apple ProRes 422 HQ (MOV)",
-            "🎬 فك ضغط مونتاج سريع — Avid DNxHR HQ (MOV)",
-            "📦 إعادة ضغط متوازن عالي الجودة (HEVC / CRF 22)",
-            "📦 إعادة ضغط حديث أصغر حجماً (AV1 / CRF 26)",
-            "📉 تقليص قوي للحجم مع جودة ممتازة (HEVC / CRF 28)",
-            "🌐 أقصى ضغط للمشاركة والويب (H.264 / CRF 30 + 1080p)",
+            t("اختر قالب فك ضغط وسيط أو إعادة ضغط...", "Select Decompress or Re-Compress preset...", "选择解压或重压缩预设...", "選擇解壓或重壓縮預設..."),
+            t("🗜️ فك ضغط بدون فقدان جودة — Lossless FFV1 (للأرشفة والمونتاج - MKV)", "🗜️ Lossless Decompress — FFV1 Archival / Editing (MKV)", "🗜️ 无损解压 — FFV1 归档 / 剪辑 (MKV)", "🗜️ 無損解壓 — FFV1 歸檔 / 剪輯 (MKV)"),
+            t("[GPU] فك ضغط فائق السرعة — Lossless UTVideo (MKV)", "[GPU] Ultra-Fast Lossless Decompress — UTVideo (MKV)", "[GPU] 超高速无损解压 — UTVideo (MKV)", "[GPU] 超高速無損解壓 — UTVideo (MKV)"),
+            t("🎬 فك ضغط مونتاج احترافي — Apple ProRes 422 HQ (MOV)", "🎬 Editing Intermediate — Apple ProRes 422 HQ (MOV)", "🎬 剪辑中间格式 — Apple ProRes 422 HQ (MOV)", "🎬 剪輯中間格式 — Apple ProRes 422 HQ (MOV)"),
+            t("🎬 فك ضغط مونتاج سريع — Avid DNxHR HQ (MOV)", "🎬 Fast Editing Intermediate — Avid DNxHR HQ (MOV)", "🎬 快速剪辑中间格式 — Avid DNxHR HQ (MOV)", "🎬 快速剪輯中間格式 — Avid DNxHR HQ (MOV)"),
+            t("📦 إعادة ضغط متوازن عالي الجودة (HEVC / CRF 22)", "📦 Balanced High-Quality Re-Compress (HEVC / CRF 22)", "📦 均衡高质量重压缩 (HEVC / CRF 22)", "📦 均衡高品質重壓縮 (HEVC / CRF 22)"),
+            t("📦 إعادة ضغط حديث أصغر حجماً (AV1 / CRF 26)", "📦 Compact Modern Re-Compress (AV1 / CRF 26)", "📦 紧凑现代重压缩 (AV1 / CRF 26)", "📦 緊湊現代重壓縮 (AV1 / CRF 26)"),
+            t("📉 تقليص قوي للحجم مع جودة ممتازة (HEVC / CRF 28)", "📉 Strong Size Reduction (HEVC / CRF 28)", "📉 大幅缩小体积 (HEVC / CRF 28)", "📉 大幅縮小體積 (HEVC / CRF 28)"),
+            t("🌐 أقصى ضغط للمشاركة والويب (H.264 / CRF 30 + 1080p)", "🌐 Max Web & Sharing Compression (H.264 / CRF 30 + 1080p)", "🌐 极限网络分享压缩 (H.264 / CRF 30 + 1080p)", "🌐 極限網路分享壓縮 (H.264 / CRF 30 + 1080p)"),
         ]
-    } else {
-        &[
-            "Select Decompress or Re-Compress preset...",
-            "🗜️ Lossless Decompress — FFV1 Archival / Editing (MKV)",
-            "[GPU] Ultra-Fast Lossless Decompress — UTVideo (MKV)",
-            "🎬 Editing Intermediate — Apple ProRes 422 HQ (MOV)",
-            "🎬 Fast Editing Intermediate — Avid DNxHR HQ (MOV)",
-            "📦 Balanced High-Quality Re-Compress (HEVC / CRF 22)",
-            "📦 Compact Modern Re-Compress (AV1 / CRF 26)",
-            "📉 Strong Size Reduction (HEVC / CRF 28)",
-            "🌐 Max Web & Sharing Compression (H.264 / CRF 30 + 1080p)",
-        ]
-    });
+    );
     decomp_dd.set_hexpand(true);
     video_box.append(&decomp_dd);
 
@@ -2623,23 +2525,19 @@ fn build_ui(app: &adw::Application) {
     let vframes_sep = gtk::Separator::new(Orientation::Horizontal);
     vframes_sep.set_margin_top(8);
     video_box.append(&vframes_sep);
-    let vframes_lbl = make_section_heading("camera-photo-symbolic", if is_ar { "استخراج صور من الفيديو (Extract Video Frames)" } else { "Extract Video Frames" });
+    let vframes_lbl = make_section_heading("camera-photo-symbolic",  t("استخراج صور من الفيديو (Extract Video Frames)", "Extract Video Frames", "提取视频帧", "擷取影片影格") );
     video_box.append(&vframes_lbl);
 
-    let vf_mode_dd = DropDown::from_strings(if is_ar {
-        &["لقطة واحدة عند وقت محدد", "لقطة كل X ثانية", "لقطات تغيّر المشهد تلقائياً", "استخراج جميع فريمات الفيديو بالكامل (كل فريم)"]
-    } else {
-        &["Single Frame at Timestamp", "1 Frame Every N Seconds", "Scene Change Keyframes", "Extract All Video Frames (Every Frame)"]
-    });
+    let vf_mode_dd = DropDown::from_strings(
+        &[t("لقطة واحدة عند وقت محدد", "Single Frame at Timestamp", "指定时间点的单帧", "指定時間點的單影格"), t("لقطة كل X ثانية", "1 Frame Every N Seconds", "每隔 N 秒提取一帧", "每隔 N 秒擷取一影格"), t("لقطات تغيّر المشهد تلقائياً", "Scene Change Keyframes", "场景切换关键帧", "場景切換關鍵影格"), t("استخراج جميع فريمات الفيديو بالكامل (كل فريم)", "Extract All Video Frames (Every Frame)", "提取全部视频帧（逐帧）", "擷取全部影片影格（逐格）")]
+    );
     vf_mode_dd.set_hexpand(true);
-    let vf_val_en = Entry::builder().text("00:00:05").placeholder_text(if is_ar { "الوقت (00:01:30) أو الثواني (5)" } else { "Timestamp (00:01:30) or Seconds (5)" }).width_chars(14).build();
+    let vf_val_en = Entry::builder().text("00:00:05").placeholder_text( t("الوقت (00:01:30) أو الثواني (5)", "Timestamp (00:01:30) or Seconds (5)", "时间戳 (00:01:30) 或秒数 (5)", "時間戳 (00:01:30) 或秒數 (5)") ).width_chars(14).build();
     let vf_fmt_dd = DropDown::from_strings(&["JPEG", "PNG", "WebP", "AVIF"]);
-    let vf_res_dd = DropDown::from_strings(if is_ar {
-        &["الأبعاد: 1080p (سريع)", "الأبعاد: 720p (خفيف جداً)", "الأبعاد: أصلية (Original)"]
-    } else {
-        &["Size: 1080p (Fast)", "Size: 720p (Ultra-Light)", "Size: Original"]
-    });
-    let vf_extract_btn = Button::builder().label(if is_ar { "استخراج الصور الآن" } else { "Extract Frames Now" }).build();
+    let vf_res_dd = DropDown::from_strings(
+        &[t("الأبعاد: 1080p (سريع)", "Size: 1080p (Fast)", "尺寸：1080p（快速）", "尺寸：1080p（快速）"), t("الأبعاد: 720p (خفيف جداً)", "Size: 720p (Ultra-Light)", "尺寸：720p（极轻）", "尺寸：720p（極輕）"), t("الأبعاد: أصلية (Original)", "Size: Original", "尺寸：原始", "尺寸：原始")]
+    );
+    let vf_extract_btn = Button::builder().label( t("استخراج الصور الآن", "Extract Frames Now", "立即提取帧", "立即擷取影格") ).build();
     vf_extract_btn.add_css_class("suggested-action");
 
     {
@@ -2668,22 +2566,22 @@ fn build_ui(app: &adw::Application) {
 
 
 
-    view_stack.add_titled_with_icon(&wrap_in_scroll(&video_box), Some("video"), (if is_arabic_system() { "الفيديو" } else { "Video" }), "video-x-generic-symbolic");
+    view_stack.add_titled_with_icon(&wrap_in_scroll(&video_box), Some("video"), ( t("الفيديو", "Video", "视频", "影片") ), "video-x-generic-symbolic");
 
     // --- Tab 3: Audio ---
     let audio_box = make_tab_box();
     let audio_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
     let audio_dropdown = make_dropdown(&caps.audio_encoders, true);
     audio_dropdown.set_hexpand(true);
-    let audio_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label(if is_arabic_system() { "خيارات الترميز" } else { "Codec Options" }).build()).build();
-    let audio_extract_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("audio-x-generic-symbolic").label(if is_arabic_system() { "استخراج الصوت" } else { "Extract Audio" }).build()).build();
-    audio_extract_btn.set_tooltip_text(Some(if is_arabic_system() { "استخراج الصوت من الفيديو بسرعة (بدون فقدان جودة أو MP3 / AAC / FLAC / WAV)" } else { "Extract audio from video quickly (Lossless Copy or MP3 / AAC / FLAC / WAV)" }));
+    let audio_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label( t("خيارات الترميز", "Codec Options", "编码器选项", "編碼器選項") ).build()).build();
+    let audio_extract_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("audio-x-generic-symbolic").label( t("استخراج الصوت", "Extract Audio", "提取音频", "擷取音訊") ).build()).build();
+    audio_extract_btn.set_tooltip_text(Some( t("استخراج الصوت من الفيديو بسرعة (بدون فقدان جودة أو MP3 / AAC / FLAC / WAV)", "Extract audio from video quickly (Lossless Copy or MP3 / AAC / FLAC / WAV)", "快速从视频中提取音频（无损复制或 MP3 / AAC / FLAC / WAV）", "快速從影片中擷取音訊（無損複製或 MP3 / AAC / FLAC / WAV）") ));
     audio_row.append(&audio_dropdown);
     audio_row.append(&audio_extract_btn);
     audio_row.append(&audio_help_btn);
 
     let a_bitrate_opts: Vec<String> = vec![
-        (if is_arabic_system() { "Auto (تلقائي)" } else { "Auto" }).to_string(),
+        ( t("Auto (تلقائي)", "Auto", "自动", "自動") ).to_string(),
         "96k".to_string(),
         "128k".to_string(),
         "160k".to_string(),
@@ -2694,11 +2592,11 @@ fn build_ui(app: &adw::Application) {
         "640k".to_string(),
         "648k".to_string(),
         "768k".to_string(),
-        (if is_arabic_system() { "Custom (مخصص)" } else { "Custom" }).to_string(),
+        ( t("Custom (مخصص)", "Custom", "自定义", "自訂") ).to_string(),
     ];
     let a_bitrate_dd = make_dropdown(&a_bitrate_opts, false);
     let a_bitrate_entry = Entry::builder()
-        .placeholder_text(if is_arabic_system() { "أدخل معدل البت المخصص (مثال: 448k أو 448)" } else { "Enter custom bitrate (e.g. 448k or 448)" })
+        .placeholder_text( t("أدخل معدل البت المخصص (مثال: 448k أو 448)", "Enter custom bitrate (e.g. 448k or 448)", "输入自定义比特率（如 448k 或 448）", "輸入自訂位元率（如 448k 或 448）") )
         .build();
     a_bitrate_entry.set_visible(false);
     {
@@ -2709,17 +2607,17 @@ fn build_ui(app: &adw::Application) {
     }
 
     let channels_opts: Vec<String> = vec![
-        (if is_arabic_system() { "Original (الأصلية)" } else { "Original" }).to_string(),
+        ( t("Original (الأصلي)", "Original", "原始", "原始") ).to_string(),
         "Mono (1.0)".to_string(),
         "Stereo (2.0)".to_string(),
         "2.1 Surround (3)".to_string(),
         "5.1 Surround (6)".to_string(),
         "7.1 Surround (8)".to_string(),
-        (if is_arabic_system() { "Custom (مخصص)" } else { "Custom" }).to_string(),
+        ( t("Custom (مخصص)", "Custom", "自定义", "自訂") ).to_string(),
     ];
     let channels_dd = make_dropdown(&channels_opts, false);
     let channels_entry = Entry::builder()
-        .placeholder_text(if is_arabic_system() { "أدخل عدد القنوات المخصص (مثال: 4 أو 10)" } else { "Enter custom channels (e.g. 4 or 10)" })
+        .placeholder_text( t("أدخل عدد القنوات المخصص (مثال: 4 أو 10)", "Enter custom channels (e.g. 4 or 10)", "输入自定义声道数（如 4 或 10）", "輸入自訂聲道數（如 4 或 10）") )
         .build();
     channels_entry.set_visible(false);
     {
@@ -2730,17 +2628,17 @@ fn build_ui(app: &adw::Application) {
     }
 
     let sample_rate_opts: Vec<String> = vec![
-        (if is_arabic_system() { "Original (الأصلي)" } else { "Original" }).to_string(),
+        ( t("Original (الأصلي)", "Original", "原始", "原始") ).to_string(),
         "32000 Hz".to_string(),
         "44100 Hz".to_string(),
         "48000 Hz".to_string(),
         "96000 Hz".to_string(),
         "192000 Hz".to_string(),
-        (if is_arabic_system() { "Custom (مخصص)" } else { "Custom" }).to_string(),
+        ( t("Custom (مخصص)", "Custom", "自定义", "自訂") ).to_string(),
     ];
     let sample_rate_dd = make_dropdown(&sample_rate_opts, false);
     let sample_rate_entry = Entry::builder()
-        .placeholder_text(if is_arabic_system() { "أدخل تردد العينات بالهرتز (مثال: 88200 أو 22050)" } else { "Enter custom sample rate in Hz (e.g. 88200)" })
+        .placeholder_text( t("أدخل تردد العينات بالهرتز (مثال: 88200 أو 22050)", "Enter custom sample rate in Hz (e.g. 88200)", "输入自定义采样率（Hz，如 88200）", "輸入自訂取樣率（Hz，如 88200）") )
         .build();
     sample_rate_entry.set_visible(false);
     {
@@ -2751,18 +2649,18 @@ fn build_ui(app: &adw::Application) {
     }
 
     let volume_opts: Vec<String> = vec![
-        (if is_arabic_system() { "Original (0 dB)" } else { "Original (0 dB)" }).to_string(),
+        ( t("Original (0 dB)", "Original (0 dB)", "原始 (0 dB)", "原始 (0 dB)") ).to_string(),
         "-6 dB".to_string(),
         "-3 dB".to_string(),
         "+3 dB".to_string(),
         "+6 dB".to_string(),
         "+10 dB".to_string(),
         "+12 dB".to_string(),
-        (if is_arabic_system() { "Custom (مخصص)" } else { "Custom" }).to_string(),
+        ( t("Custom (مخصص)", "Custom", "自定义", "自訂") ).to_string(),
     ];
     let volume_dd = make_dropdown(&volume_opts, false);
     let volume_custom_entry = Entry::builder()
-        .placeholder_text(if is_arabic_system() { "أدخل قيمة الصوت بالديسيبل (مثال: 4.5 أو -8)" } else { "Enter volume in dB (e.g. 4.5 or -8)" })
+        .placeholder_text( t("أدخل قيمة الصوت بالديسيبل (مثال: 4.5 أو -8)", "Enter volume in dB (e.g. 4.5 or -8)", "输入音量增益（dB，如 4.5 或 -8）", "輸入音量增益（dB，如 4.5 或 -8）") )
         .build();
     volume_custom_entry.set_visible(false);
     {
@@ -2772,11 +2670,9 @@ fn build_ui(app: &adw::Application) {
         });
     }
 
-    let loudnorm_chk = gtk::CheckButton::with_label(if is_arabic_system() {
-        "تطبيع مستوى الصوت الذكي (Loudness Normalization - EBU R128)"
-    } else {
-        "Smart Loudness Normalization (EBU R128 - loudnorm)"
-    });
+    let loudnorm_chk = gtk::CheckButton::with_label(
+        t("تطبيع مستوى الصوت الذكي (Loudness Normalization - EBU R128)", "Smart Loudness Normalization (EBU R128 - loudnorm)", "智能响度归一化 (EBU R128 - loudnorm)", "智慧響度正規化 (EBU R128 - loudnorm)")
+    );
 
     {
         let (bd, be, cd, ce, sd, se, vd, ve, lc) = (
@@ -2808,14 +2704,14 @@ fn build_ui(app: &adw::Application) {
         .build();
     audio_warn_lbl.add_css_class("warning");
 
-    audio_box.append(&Label::new(Some(if is_arabic_system() { "ترميز الصوت (-c:a):" } else { "Audio Codec (-c:a):" })));
+    audio_box.append(&Label::new(Some( t("ترميز الصوت (-c:a):", "Audio Codec (-c:a):", "音频编码器 (-c:a)：", "音訊編碼器 (-c:a)：") )));
     audio_box.append(&audio_row);
     let audio_warn_row = Box::builder().orientation(Orientation::Horizontal).spacing(6).visible(false).build();
     audio_warn_lbl.set_hexpand(true);
     let audio_warn_close = Button::from_icon_name("window-close-symbolic");
     audio_warn_close.add_css_class("flat");
     audio_warn_close.set_valign(gtk::Align::Center);
-    audio_warn_close.set_tooltip_text(Some(if is_arabic_system() { "إغلاق التحذير" } else { "Dismiss warning" }));
+    audio_warn_close.set_tooltip_text(Some( t("إغلاق التحذير", "Dismiss warning", "关闭警告", "關閉警告") ));
     {
         let aw_l = audio_warn_lbl.clone();
         audio_warn_close.connect_clicked(move |_| aw_l.set_visible(false));
@@ -2827,19 +2723,19 @@ fn build_ui(app: &adw::Application) {
     audio_warn_row.append(&audio_warn_lbl);
     audio_warn_row.append(&audio_warn_close);
     audio_box.append(&audio_warn_row);
-    audio_box.append(&Label::new(Some(if is_arabic_system() { "معدل البت (-b:a):" } else { "Audio Bitrate (-b:a):" })));
+    audio_box.append(&Label::new(Some( t("معدل البت (-b:a):", "Audio Bitrate (-b:a):", "音频比特率 (-b:a)：", "音訊位元率 (-b:a)：") )));
     audio_box.append(&a_bitrate_dd);
     audio_box.append(&a_bitrate_entry);
-    audio_box.append(&Label::new(Some(if is_arabic_system() { "قنوات الصوت (-ac):" } else { "Audio Channels (-ac):" })));
+    audio_box.append(&Label::new(Some( t("قنوات الصوت (-ac):", "Audio Channels (-ac):", "音频声道数 (-ac)：", "音訊聲道數 (-ac)：") )));
     audio_box.append(&channels_dd);
     audio_box.append(&channels_entry);
-    audio_box.append(&Label::new(Some(if is_arabic_system() { "تردد العينات (-ar):" } else { "Sample Rate (-ar):" })));
+    audio_box.append(&Label::new(Some( t("تردد العينات (-ar):", "Sample Rate (-ar):", "采样率 (-ar)：", "取樣率 (-ar)：") )));
     audio_box.append(&sample_rate_dd);
     audio_box.append(&sample_rate_entry);
-    audio_box.append(&Label::new(Some(if is_arabic_system() { "مستوى الصوت (Volume dB):" } else { "Audio Volume (dB):" })));
+    audio_box.append(&Label::new(Some( t("مستوى الصوت (Volume dB):", "Audio Volume (dB):", "音频音量 (dB)：", "音訊音量 (dB)：") )));
     audio_box.append(&volume_dd);
     audio_box.append(&volume_custom_entry);
-    let audio_select_chk = gtk::CheckButton::with_label(if is_arabic_system() { "تحديد مسارات الصوت يدوياً (عند تعدد الأصوات / Dolby Atmos)" } else { "Select Audio Tracks Manually (Multi-Audio / Dolby Atmos)" });
+    let audio_select_chk = gtk::CheckButton::with_label( t("تحديد مسارات الصوت يدوياً (عند تعدد الأصوات / Dolby Atmos)", "Select Audio Tracks Manually (Multi-Audio / Dolby Atmos)", "手动选择音频轨道（多音频 / Dolby Atmos）", "手動選擇音訊軌道（多音訊 / Dolby Atmos）") );
     audio_select_chk.set_active(false);
     audio_select_chk.set_sensitive(false);
     let audio_tracks_box = Box::builder().orientation(Orientation::Vertical).spacing(4).margin_start(12).visible(false).build();
@@ -2872,31 +2768,31 @@ fn build_ui(app: &adw::Application) {
     audio_box.append(&loudnorm_chk);
     audio_box.append(&audio_select_chk);
     audio_box.append(&audio_tracks_box);
-    view_stack.add_titled_with_icon(&wrap_in_scroll(&audio_box), Some("audio"), (if is_arabic_system() { "الصوت" } else { "Audio" }), "audio-x-generic-symbolic");
+    view_stack.add_titled_with_icon(&wrap_in_scroll(&audio_box), Some("audio"), ( t("الصوت", "Audio", "音频", "音訊") ), "audio-x-generic-symbolic");
 
     let sub_box = make_tab_box();
     let hb_bar = Box::builder().orientation(Orientation::Horizontal).spacing(6).build();
-    let hb_all_btn = Button::with_label(if is_ar { "✅ كل التراكات" } else { "✅ All Tracks" });
-    let hb_none_btn = Button::with_label(if is_ar { "🚫 إلغاء الكل" } else { "🚫 None" });
-    let hb_scan_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("view-refresh-symbolic").label(if is_ar { "فحص التراكات" } else { "Scan Tracks" }).build()).build();
+    let hb_all_btn = Button::with_label( t("✅ كل التراكات", "✅ All Tracks", "✅ 全部轨道", "✅ 全部軌道") );
+    let hb_none_btn = Button::with_label( t("🚫 إلغاء الكل", "🚫 None", "🚫 无", "🚫 無") );
+    let hb_scan_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("view-refresh-symbolic").label( t("فحص التراكات", "Scan Tracks", "扫描轨道", "掃描軌道") ).build()).build();
     hb_bar.append(&hb_all_btn);
     hb_bar.append(&hb_none_btn);
     hb_bar.append(&hb_scan_btn);
 
     let tracks_list_box = Box::builder().orientation(Orientation::Vertical).spacing(4).build();
-    let empty_trk_lbl = Label::new(Some(if is_ar { "اختر ملف فيديو أو اضغط 'فحص التراكات' لعرض الترجمات الداخلية" } else { "Select a video or click 'Scan Tracks' to list internal subtitles" }));
+    let empty_trk_lbl = Label::new(Some( t("اختر ملف فيديو أو اضغط 'فحص التراكات' لعرض الترجمات الداخلية", "Select a video or click 'Scan Tracks' to list internal subtitles", "选择视频或点击「扫描轨道」以列出内嵌字幕", "選擇影片或點擊「掃描軌道」以列出內嵌字幕") ));
     empty_trk_lbl.set_xalign(0.0);
     tracks_list_box.append(&empty_trk_lbl);
     let track_checks: Rc<RefCell<Vec<gtk::CheckButton>>> = Rc::new(RefCell::new(Vec::new()));
 
     let sub_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
-    let sub_sel_btn = make_icon_btn("document-open-symbolic", if is_ar { "اختر ملف ترجمة (.ass/.srt)" } else { "Select Subtitle (.ass/.srt)" }); sub_sel_btn.set_hexpand(true);
-    let sub_clr_btn = make_icon_btn("user-trash-symbolic", if is_ar { "مسح" } else { "Clear" });
+    let sub_sel_btn = make_icon_btn("document-open-symbolic",  t("اختر ملف ترجمة (.ass/.srt)", "Select Subtitle (.ass/.srt)", "选择字幕文件 (.ass/.srt)", "選擇字幕檔 (.ass/.srt)") ); sub_sel_btn.set_hexpand(true);
+    let sub_clr_btn = make_icon_btn("user-trash-symbolic",  t("مسح", "Clear", "清除", "清除") );
     sub_row.append(&sub_sel_btn); sub_row.append(&sub_clr_btn);
-    let sub_en = Entry::builder().placeholder_text(if is_ar { "مسار الترجمة الخارجية..." } else { "External subtitle path..." }).build();
-    let sub_mode = DropDown::new(Some(StringList::new(&if is_ar { vec!["بدون ترجمة خارجية","حرق الترجمة (Hardsub)","مسار منفصل (Softsub)"] } else { vec!["No external subtitle","Burn-in (Hardsub)","Soft Subtitle (Softsub)"] })), gtk::Expression::NONE);
-    let sub_size = DropDown::new(Some(StringList::new(&if is_ar { vec!["حجم الخط: افتراضي (تنسيق الملف)","16","20","24","28","34"] } else { vec!["Size: Default (File Style)","16","20","24","28","34"] })), gtk::Expression::NONE);
-    let sub_col = DropDown::new(Some(StringList::new(&if is_ar { vec!["لون الخط: افتراضي (تنسيق الملف)","أبيض","أصفر","سماوي","أخضر"] } else { vec!["Color: Default (File Style)","White","Yellow","Cyan","Lime"] })), gtk::Expression::NONE);
+    let sub_en = Entry::builder().placeholder_text( t("مسار الترجمة الخارجية...", "External subtitle path...", "外挂字幕路径...", "外掛字幕路徑...") ).build();
+    let sub_mode = DropDown::new(Some(StringList::new(& vec![t("بدون ترجمة خارجية", "No external subtitle", "无外挂字幕", "無外掛字幕"),t("حرق الترجمة (Hardsub)", "Burn-in (Hardsub)", "内嵌压制（硬字幕）", "內嵌壓制（硬字幕）"),t("مسار منفصل (Softsub)", "Soft Subtitle (Softsub)", "软字幕（可关闭）", "軟字幕（可關閉）")] )), gtk::Expression::NONE);
+    let sub_size = DropDown::new(Some(StringList::new(& vec![t("حجم الخط: افتراضي (تنسيق الملف)", "Size: Default (File Style)", "字号：默认（跟随文件样式）", "字級：預設（跟隨檔案樣式）"),t("16", "16", "16", "16"),t("20", "20", "20", "20"),t("24", "24", "24", "24"),t("28", "28", "28", "28"),t("34", "34", "34", "34")] )), gtk::Expression::NONE);
+    let sub_col = DropDown::new(Some(StringList::new(& vec![t("لون الخط: افتراضي (تنسيق الملف)", "Color: Default (File Style)", "颜色：默认（跟随文件样式）", "顏色：預設（跟隨檔案樣式）"),t("أبيض", "White", "白色", "白色"),t("أصفر", "Yellow", "黄色", "黃色"),t("سماوي", "Cyan", "青色", "青色"),t("أخضر", "Lime", "浅绿色", "淺綠色")] )), gtk::Expression::NONE);
     let mut font_names: Vec<String> = sub_box
         .pango_context()
         .font_map()
@@ -2904,7 +2800,7 @@ fn build_ui(app: &adw::Application) {
         .unwrap_or_default();
     font_names.sort_by_key(|a| a.to_lowercase());
     font_names.dedup();
-    let mut font_items = vec![if is_ar { "خط الترجمة: افتراضي (تنسيق الملف)".to_string() } else { "Subtitle Font: Default (File Style)".to_string() }];
+    let mut font_items = vec![ t("خط الترجمة: افتراضي (تنسيق الملف)", "Subtitle Font: Default (File Style)", "字幕字体：默认（跟随文件样式）", "字幕字型：預設（跟隨檔案樣式）").to_string() ];
     font_items.extend(font_names);
     let font_refs: Vec<&str> = font_items.iter().map(|x| x.as_str()).collect();
     let sub_font_dd = DropDown::new(Some(StringList::new(&font_refs)), Some(gtk::PropertyExpression::new(gtk::StringObject::static_type(), gtk::Expression::NONE, "string")));
@@ -2913,62 +2809,43 @@ fn build_ui(app: &adw::Application) {
     let sub_font_val: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
 
     let style_row = Box::builder().orientation(Orientation::Horizontal).spacing(16).build();
-    let sub_bold_chk = gtk::CheckButton::with_label(if is_ar { "عريض (Bold)" } else { "Bold" });
-    let sub_italic_chk = gtk::CheckButton::with_label(if is_ar { "مائل (Italic)" } else { "Italic" });
+    let sub_bold_chk = gtk::CheckButton::with_label( t("عريض (Bold)", "Bold", "粗体", "粗體") );
+    let sub_italic_chk = gtk::CheckButton::with_label( t("مائل (Italic)", "Italic", "斜体", "斜體") );
     style_row.append(&sub_bold_chk);
     style_row.append(&sub_italic_chk);
 
-    let sub_outline_dd = DropDown::new(Some(StringList::new(&if is_ar {
+    let sub_outline_dd = DropDown::new(Some(StringList::new(&
         vec![
-            "حدود النص (Outline): افتراضي (تنسيق الملف)",
-            "0 — بدون حدود (0px - None)",
-            "1 — حدود خفيفة (1px - Subtle)",
-            "2 — حدود قياسية واضحة (2px - Standard)",
-            "3 — حدود سميكة (3px - Thick)",
-            "4 — حدود عريضة جداً (4px - Extra Thick)",
-            "5 — خلفية صندوق أسود معتم (Black Box)",
+            t("حدود النص (Outline): افتراضي (تنسيق الملف)", "Text Outline: Default (File Style)", "文字描边：默认（跟随文件样式）", "文字描邊：預設（跟隨檔案樣式）"),
+            t("0 — بدون حدود (0px - None)", "0 — No Outline (0px)", "0 — 无描边 (0px)", "0 — 無描邊 (0px)"),
+            t("1 — حدود خفيفة (1px - Subtle)", "1 — Subtle Outline (1px)", "1 — 细微描边 (1px)", "1 — 細微描邊 (1px)"),
+            t("2 — حدود قياسية واضحة (2px - Standard)", "2 — Standard Clear Outline (2px)", "2 — 标准清晰描边 (2px)", "2 — 標準清晰描邊 (2px)"),
+            t("3 — حدود سميكة (3px - Thick)", "3 — Thick Outline (3px)", "3 — 较粗描边 (3px)", "3 — 較粗描邊 (3px)"),
+            t("4 — حدود عريضة جداً (4px - Extra Thick)", "4 — Extra Thick Outline (4px)", "4 — 超粗描边 (4px)", "4 — 超粗描邊 (4px)"),
+            t("5 — خلفية صندوق أسود معتم (Black Box)", "5 — Opaque Black Box Background", "5 — 不透明黑底背景", "5 — 不透明黑底背景"),
         ]
-    } else {
-        vec![
-            "Text Outline: Default (File Style)",
-            "0 — No Outline (0px)",
-            "1 — Subtle Outline (1px)",
-            "2 — Standard Clear Outline (2px)",
-            "3 — Thick Outline (3px)",
-            "4 — Extra Thick Outline (4px)",
-            "5 — Opaque Black Box Background",
-        ]
-    })), gtk::Expression::NONE);
+    )), gtk::Expression::NONE);
 
-    let sub_shadow_dd = DropDown::new(Some(StringList::new(&if is_ar {
+    let sub_shadow_dd = DropDown::new(Some(StringList::new(&
         vec![
-            "ظل النص (Shadow): افتراضي (تنسيق الملف)",
-            "0 — بدون ظل (0px - None)",
-            "1 — ظل خفيف (1px - Soft)",
-            "2 — ظل متوسط واضح (2px - Medium)",
-            "3 — ظل عميق (3px - Deep)",
-            "4 — ظل بارز جداً (4px - Heavy)",
+            t("ظل النص (Shadow): افتراضي (تنسيق الملف)", "Text Shadow: Default (File Style)", "文字阴影：默认（跟随文件样式）", "文字陰影：預設（跟隨檔案樣式）"),
+            t("0 — بدون ظل (0px - None)", "0 — No Shadow (0px)", "0 — 无阴影 (0px)", "0 — 無陰影 (0px)"),
+            t("1 — ظل خفيف (1px - Soft)", "1 — Soft Shadow (1px)", "1 — 柔和阴影 (1px)", "1 — 柔和陰影 (1px)"),
+            t("2 — ظل متوسط واضح (2px - Medium)", "2 — Medium Clear Shadow (2px)", "2 — 中等清晰阴影 (2px)", "2 — 中等清晰陰影 (2px)"),
+            t("3 — ظل عميق (3px - Deep)", "3 — Deep Shadow (3px)", "3 — 深色阴影 (3px)", "3 — 深色陰影 (3px)"),
+            t("4 — ظل بارز جداً (4px - Heavy)", "4 — Heavy Shadow (4px)", "4 — 浓重阴影 (4px)", "4 — 濃重陰影 (4px)"),
         ]
-    } else {
-        vec![
-            "Text Shadow: Default (File Style)",
-            "0 — No Shadow (0px)",
-            "1 — Soft Shadow (1px)",
-            "2 — Medium Clear Shadow (2px)",
-            "3 — Deep Shadow (3px)",
-            "4 — Heavy Shadow (4px)",
-        ]
-    })), gtk::Expression::NONE);
+    )), gtk::Expression::NONE);
 
-    let sub_delay = Entry::builder().placeholder_text(if is_ar { "تقديم/تأخير بالثواني (1.5 أو -2)" } else { "Offset in sec (1.5 or -2)" }).build();
-    let sub_lang = Entry::builder().placeholder_text(if is_ar { "رمز اللغة (ara / eng)" } else { "Language code (ara / eng)" }).build();
+    let sub_delay = Entry::builder().placeholder_text( t("تقديم/تأخير بالثواني (1.5 أو -2)", "Offset in sec (1.5 or -2)", "时间偏移（秒，如 1.5 或 -2）", "時間偏移（秒，如 1.5 或 -2）") ).build();
+    let sub_lang = Entry::builder().placeholder_text( t("رمز اللغة (ara / eng)", "Language code (ara / eng)", "语言代码 (ara / eng)", "語言代碼 (ara / eng)") ).build();
     sub_box.append(&hb_bar);
     sub_box.append(&tracks_list_box); sub_box.append(&sub_row); sub_box.append(&sub_en); sub_box.append(&sub_mode);
     sub_box.append(&sub_font_dd); sub_box.append(&style_row);
     sub_box.append(&sub_size); sub_box.append(&sub_col); sub_box.append(&sub_outline_dd); sub_box.append(&sub_shadow_dd);
     sub_box.append(&sub_delay); sub_box.append(&sub_lang);
     for w in [&sub_mode, &sub_font_dd, &sub_size, &sub_col, &sub_outline_dd, &sub_shadow_dd] { w.set_size_request(110, -1); }
-    view_stack.add_titled_with_icon(&wrap_in_scroll(&sub_box), Some("subtitles"), if is_ar { "الترجمة" } else { "Subtitles" }, "media-view-subtitles-symbolic");
+    view_stack.add_titled_with_icon(&wrap_in_scroll(&sub_box), Some("subtitles"),  t("الترجمة", "Subtitles", "字幕", "字幕") , "media-view-subtitles-symbolic");
     let scan_tracks_fn: Rc<dyn Fn()> = {
         let (tlb, tcs, sel_f, late_refresh) = (tracks_list_box.clone(), track_checks.clone(), selected_file.clone(), late_refresh.clone());
         Rc::new(move || {
@@ -2978,7 +2855,7 @@ fn build_ui(app: &adw::Application) {
                 let trs = probe_sub_tracks(path, is_arabic_system());
                 let real_tracks: Vec<&String> = trs.iter().skip(3).collect();
                 if real_tracks.is_empty() {
-                    let lbl = Label::new(Some(if is_arabic_system() { "لا توجد مسارات ترجمة داخلية في هذا الفيديو" } else { "No internal subtitle tracks found in this video" }));
+                    let lbl = Label::new(Some( t("لا توجد مسارات ترجمة داخلية في هذا الفيديو", "No internal subtitle tracks found in this video", "此视频中未找到内嵌字幕轨道", "此影片中未找到內嵌字幕軌道") ));
                     lbl.set_xalign(0.0);
                     tlb.append(&lbl);
                 } else {
@@ -3019,31 +2896,31 @@ fn build_ui(app: &adw::Application) {
     let vf_dropdown = make_dropdown(&caps.video_filters, true);
     vf_dropdown.set_hexpand(true);
     vf_dropdown.set_size_request(110, -1);
-    let vf_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label(if is_arabic_system() { "شرح الفلتر" } else { "Filter Help" }).build()).build();
-    let add_vf_btn = Button::with_label((if is_arabic_system() { "+ إضافة" } else { "+ Add" }));
+    let vf_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label( t("شرح الفلتر", "Filter Help", "滤镜帮助", "濾鏡說明") ).build()).build();
+    let add_vf_btn = Button::with_label(( t("+ إضافة", "+ Add", "+ 添加", "+ 新增") ));
     vf_row.append(&vf_dropdown);
     vf_row.append(&vf_help_btn);
     vf_row.append(&add_vf_btn);
 
     let vf_chain_entry = Entry::builder()
-        .placeholder_text((if is_arabic_system() { "سلسلة فلاتر الفيديو (-vf) مثال: scale=1920:1080,hflip" } else { "Video filter chain (-vf) e.g. scale=1920:1080,hflip" }))
+        .placeholder_text(( t("سلسلة فلاتر الفيديو (-vf) مثال: scale=1920:1080,hflip", "Video filter chain (-vf) e.g. scale=1920:1080,hflip", "视频滤镜链 (-vf)，如 scale=1920:1080,hflip", "影片濾鏡鏈 (-vf)，如 scale=1920:1080,hflip") ))
         .build();
 
     let af_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
     let af_dropdown = make_dropdown(&caps.audio_filters, true);
     af_dropdown.set_hexpand(true);
-    let af_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label(if is_arabic_system() { "شرح الفلتر" } else { "Filter Help" }).build()).build();
-    let add_af_btn = Button::with_label((if is_arabic_system() { "+ إضافة" } else { "+ Add" }));
+    let af_help_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("dialog-information-symbolic").label( t("شرح الفلتر", "Filter Help", "滤镜帮助", "濾鏡說明") ).build()).build();
+    let add_af_btn = Button::with_label(( t("+ إضافة", "+ Add", "+ 添加", "+ 新增") ));
     af_row.append(&af_dropdown);
     af_row.append(&af_help_btn);
     af_row.append(&add_af_btn);
 
     let af_chain_entry = Entry::builder()
-        .placeholder_text((if is_arabic_system() { "سلسلة فلاتر الصوت (-af) مثال: volume=1.5,loudnorm" } else { "Audio filter chain (-af) e.g. volume=1.5,loudnorm" }))
+        .placeholder_text(( t("سلسلة فلاتر الصوت (-af) مثال: volume=1.5,loudnorm", "Audio filter chain (-af) e.g. volume=1.5,loudnorm", "音频滤镜链 (-af)，如 volume=1.5,loudnorm", "音訊濾鏡鏈 (-af)，如 volume=1.5,loudnorm") ))
         .build();
 
     let extra_global_args = Entry::builder()
-        .placeholder_text((if is_arabic_system() { "وسائط عامة إضافية (مثال: -ss 00:01:00 -t 30)" } else { "Extra global flags (e.g. -ss 00:01:00 -t 30)" }))
+        .placeholder_text(( t("وسائط عامة إضافية (مثال: -ss 00:01:00 -t 30)", "Extra global flags (e.g. -ss 00:01:00 -t 30)", "附加全局参数（如 -ss 00:01:00 -t 30）", "附加全域參數（如 -ss 00:01:00 -t 30）") ))
         .build();
 
     let (vf_dd_c, vf_en_c) = (vf_dropdown.clone(), vf_chain_entry.clone());
@@ -3067,15 +2944,15 @@ fn build_ui(app: &adw::Application) {
     });
 
     filters_box.append(&build_quick_presets_box(&vf_chain_entry, &pix_dd));
-    filters_box.append(&Label::new(Some((if is_arabic_system() { "فلاتر الفيديو المتاحة:" } else { "Available Video Filters:" }))));
+    filters_box.append(&Label::new(Some(( t("فلاتر الفيديو المتاحة:", "Available Video Filters:", "可用视频滤镜：", "可用影片濾鏡：") ))));
     filters_box.append(&vf_row);
     filters_box.append(&vf_chain_entry);
-    filters_box.append(&Label::new(Some((if is_arabic_system() { "فلاتر الصوت المتاحة:" } else { "Available Audio Filters:" }))));
+    filters_box.append(&Label::new(Some(( t("فلاتر الصوت المتاحة:", "Available Audio Filters:", "可用音频滤镜：", "可用音訊濾鏡：") ))));
     filters_box.append(&af_row);
     filters_box.append(&af_chain_entry);
-    filters_box.append(&Label::new(Some((if is_arabic_system() { "وسائط إضافية حرة:" } else { "Custom Global Flags:" }))));
+    filters_box.append(&Label::new(Some(( t("وسائط إضافية حرة:", "Custom Global Flags:", "自定义全局参数：", "自訂全域參數：") ))));
     filters_box.append(&extra_global_args);
-    view_stack.add_titled_with_icon(&wrap_in_scroll(&filters_box), Some("filters"), (if is_arabic_system() { "الفلاتر والأوامر" } else { "Filters & Flags" }), "preferences-other-symbolic");
+    view_stack.add_titled_with_icon(&wrap_in_scroll(&filters_box), Some("filters"), ( t("الفلاتر والأوامر", "Filters & Flags", "滤镜与参数", "濾鏡與參數") ), "preferences-other-symbolic");
 
     // --- CLI Help Dialogs ---
     for (btn, dd, topic) in [
@@ -3092,7 +2969,7 @@ fn build_ui(app: &adw::Application) {
                 let raw_name = get_dropdown_text(&dd_c, "");
                 let clean_name = raw_name.split(" (").next().unwrap_or(&raw_name).trim().to_string();
                 let help_txt = get_ffmpeg_help(topic, &clean_name);
-                show_help_dialog(&win, &format!("{}: {}", if is_ar { "خيارات" } else { "Options" }, clean_name), &help_txt);
+                show_help_dialog(&win, &format!("{}: {}",  t("خيارات", "Options", "选项", "選項") , clean_name), &help_txt);
             }
         });
     }
@@ -3102,9 +2979,9 @@ fn build_ui(app: &adw::Application) {
     let img_file: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
     let img_batch_dir: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
     let img_top_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
-    let img_sel_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("document-open-symbolic").label(if is_ar { "اختر صورة للتعديل" } else { "Select Image" }).build()).build();
+    let img_sel_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("document-open-symbolic").label( t("اختر صورة", "Select Image", "选择图片", "選擇圖片") ).build()).build();
     img_sel_btn.set_hexpand(true);
-    let img_batch_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("folder-open-symbolic").label(if is_ar { "تحويل مجلد صور كامل (Batch)" } else { "Batch Convert Folder" }).build()).build();
+    let img_batch_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("folder-open-symbolic").label( t("تحويل مجلد صور كامل (Batch)", "Batch Convert Folder", "批量转换文件夹", "批次轉換資料夾") ).build()).build();
     img_top_row.append(&img_sel_btn);
     img_top_row.append(&img_batch_btn);
     img_box.append(&img_top_row);
@@ -3124,7 +3001,7 @@ fn build_ui(app: &adw::Application) {
         img_strip_box.append(&sp);
         img_strip_pics.push(sp);
     }
-    let img_info_lbl = Label::new(Some(if is_ar { "اختر صورة (PNG / JPG / WebP / AVIF / BMP / TIFF) لمعاينتها وتعديلها..." } else { "Select an image (PNG / JPG / WebP / AVIF / BMP / TIFF) to preview & convert..." }));
+    let img_info_lbl = Label::new(Some( t("اختر صورة (PNG / JPG / WebP / AVIF / BMP / TIFF) لمعاينتها وتعديلها...", "Select an image (PNG / JPG / WebP / AVIF / BMP / TIFF) to preview & convert...", "选择图片（PNG / JPG / WebP / AVIF / BMP / TIFF）以预览与转换...", "選擇圖片（PNG / JPG / WebP / AVIF / BMP / TIFF）以預覽與轉換...") ));
     img_info_lbl.set_wrap(true);
     img_info_lbl.set_hexpand(true);
     img_info_lbl.set_xalign(0.0);
@@ -3134,33 +3011,20 @@ fn build_ui(app: &adw::Application) {
     img_prev_card.append(&img_top_prev);
     img_box.append(&img_prev_card);
 
-    let img_fmt_dd = DropDown::new(Some(StringList::new(&if is_ar {
+    let img_fmt_dd = DropDown::new(Some(StringList::new(&
         vec![
-            "WebP (عصري وخفيف - موصى به)",
-            "AVIF (أعلى ضغط وجودة)",
-            "AVIF HDR 10-bit (BT.2020 + PQ)",
-            "Radiance HDR (.hdr - ترميز hdr الأصلي)",
-            "OpenEXR (.exr - نطاق ديناميكي عالٍ)",
-            "JPEG / JPG (متوافق مع الجميع)",
-            "PNG (بدون فقدان جودة + شفافية)",
-            "BMP (غير مضغوط)",
-            "TIFF (احترافي للطباعة)",
-            "ICO (أيقونة 256×256)"
+            t("WebP (عصري وخفيف - موصى به)", "WebP (Modern & Lightweight)", "WebP（现代轻量）", "WebP（現代輕量）"),
+            t("AVIF (أعلى ضغط وجودة)", "AVIF (Ultra Compression)", "AVIF（超高压缩）", "AVIF（超高壓縮）"),
+            t("AVIF HDR 10-bit (BT.2020 + PQ)", "AVIF HDR 10-bit (BT.2020 + PQ)", "AVIF HDR 10-bit (BT.2020 + PQ)", "AVIF HDR 10-bit (BT.2020 + PQ)"),
+            t("Radiance HDR (.hdr - ترميز hdr الأصلي)", "Radiance HDR (.hdr - Native hdr Codec)", "Radiance HDR (.hdr - 原生 HDR 编码)", "Radiance HDR (.hdr - 原生 HDR 編碼)"),
+            t("OpenEXR (.exr - نطاق ديناميكي عالٍ)", "OpenEXR (.exr - High Dynamic Range)", "OpenEXR (.exr - 高动态范围)", "OpenEXR (.exr - 高動態範圍)"),
+            t("JPEG / JPG (متوافق مع الجميع)", "JPEG / JPG (Universal)", "JPEG / JPG（通用）", "JPEG / JPG（通用）"),
+            t("PNG (بدون فقدان جودة + شفافية)", "PNG (Lossless + Alpha)", "PNG（无损 + 透明通道）", "PNG（無損 + 透明通道）"),
+            t("BMP (غير مضغوط)", "BMP (Uncompressed)", "BMP（无压缩）", "BMP（無壓縮）"),
+            t("TIFF (احترافي للطباعة)", "TIFF (Print & Pro)", "TIFF（印刷与专业）", "TIFF（印刷與專業）"),
+            t("ICO (أيقونة 256×256)", "ICO (Windows Icon 256x256)", "ICO（Windows 图标 256x256）", "ICO（Windows 圖示 256x256）")
         ]
-    } else {
-        vec![
-            "WebP (Modern & Lightweight)",
-            "AVIF (Ultra Compression)",
-            "AVIF HDR 10-bit (BT.2020 + PQ)",
-            "Radiance HDR (.hdr - Native hdr Codec)",
-            "OpenEXR (.exr - High Dynamic Range)",
-            "JPEG / JPG (Universal)",
-            "PNG (Lossless + Alpha)",
-            "BMP (Uncompressed)",
-            "TIFF (Print & Pro)",
-            "ICO (Windows Icon 256x256)"
-        ]
-    })), gtk::Expression::NONE);
+    )), gtk::Expression::NONE);
 
     let img_q_scale = gtk::Scale::with_range(Orientation::Horizontal, 10.0, 100.0, 5.0);
     img_q_scale.set_value(85.0);
@@ -3171,39 +3035,33 @@ fn build_ui(app: &adw::Application) {
     let img_q_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
     img_fmt_dd.set_hexpand(true);
     img_q_row.append(&img_fmt_dd);
-    img_q_row.append(&Label::new(Some(if is_ar { "الجودة (%):" } else { "Quality (%):" })));
+    img_q_row.append(&Label::new(Some( t("الجودة (%):", "Quality (%):", "质量 (%)：", "品質 (%)：") )));
     img_q_row.append(&img_q_scale);
 
-    let img_size_dd = DropDown::new(Some(StringList::new(&if is_ar {
-        vec!["الأبعاد الأصلية (بدون تغيير)", "4K (عرض 3840px)", "Full HD (عرض 1920px)", "HD (عرض 1280px)", "نصف الحجم (50%)", "ربع الحجم (25%)", "مخصص (أدخل العرض/الارتفاع)"]
-    } else {
-        vec!["Original Size (No Resize)", "4K (3840px width)", "Full HD (1920px width)", "HD (1280px width)", "Half Size (50%)", "Quarter Size (25%)", "Custom (Enter W / H)"]
-    })), gtk::Expression::NONE);
-    let img_w_entry = Entry::builder().placeholder_text(if is_ar { "العرض (مثال: 1920 أو -2)" } else { "Width (e.g. 1920 or -2)" }).build();
-    let img_h_entry = Entry::builder().placeholder_text(if is_ar { "الارتفاع (مثال: 1080 أو -2)" } else { "Height (e.g. 1080 or -2)" }).build();
+    let img_size_dd = DropDown::new(Some(StringList::new(&
+        vec![t("الأبعاد الأصلية (بدون تغيير)", "Original Size (No Resize)", "原始尺寸（不缩放）", "原始尺寸（不縮放）"), t("4K (عرض 3840px)", "4K (3840px width)", "4K（宽 3840px）", "4K（寬 3840px）"), t("Full HD (عرض 1920px)", "Full HD (1920px width)", "全高清（宽 1920px）", "全高清（寬 1920px）"), t("HD (عرض 1280px)", "HD (1280px width)", "高清（宽 1280px）", "高清（寬 1280px）"), t("نصف الحجم (50%)", "Half Size (50%)", "一半大小 (50%)", "一半大小 (50%)"), t("ربع الحجم (25%)", "Quarter Size (25%)", "四分之一大小 (25%)", "四分之一大小 (25%)"), t("مخصص (أدخل العرض/الارتفاع)", "Custom (Enter W / H)", "自定义（输入宽 / 高）", "自訂（輸入寬 / 高）")]
+    )), gtk::Expression::NONE);
+    let img_w_entry = Entry::builder().placeholder_text( t("العرض (مثال: 1920 أو -2)", "Width (e.g. 1920 or -2)", "宽度（如 1920 或 -2）", "寬度（如 1920 或 -2）") ).build();
+    let img_h_entry = Entry::builder().placeholder_text( t("الارتفاع (مثال: 1080 أو -2)", "Height (e.g. 1080 or -2)", "高度（如 1080 或 -2）", "高度（如 1080 或 -2）") ).build();
     let img_wh_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).homogeneous(true).build();
     img_wh_row.append(&img_w_entry);
     img_wh_row.append(&img_h_entry);
     img_wh_row.set_visible(false);
 
-    let img_rot_dd = DropDown::new(Some(StringList::new(&if is_ar {
-        vec!["التدوير والقلب: بدون تغيير", "تدوير 90° يمين", "تدوير 90° يسار", "تدوير 180°", "قلب أفقي (مرآة)", "قلب عمودي"]
-    } else {
-        vec!["Rotate / Flip: None", "Rotate 90° Clockwise", "Rotate 90° Counter-Clockwise", "Rotate 180°", "Flip Horizontal", "Flip Vertical"]
-    })), gtk::Expression::NONE);
+    let img_rot_dd = DropDown::new(Some(StringList::new(&
+        vec![t("التدوير والقلب: بدون تغيير", "Rotate / Flip: None", "旋转 / 翻转：无", "旋轉 / 翻轉：無"), t("تدوير 90° يمين", "Rotate 90° Clockwise", "顺时针旋转 90°", "順時針旋轉 90°"), t("تدوير 90° يسار", "Rotate 90° Counter-Clockwise", "逆时针旋转 90°", "逆時針旋轉 90°"), t("تدوير 180°", "Rotate 180°", "旋转 180°", "旋轉 180°"), t("قلب أفقي (مرآة)", "Flip Horizontal", "水平翻转", "水平翻轉"), t("قلب عمودي", "Flip Vertical", "垂直翻转", "垂直翻轉")]
+    )), gtk::Expression::NONE);
 
-    let img_fx_dd = DropDown::new(Some(StringList::new(&if is_ar {
-        vec!["تحسين الألوان: بدون فلتر", "زيادة الحدة والوضوح (Sharpen)", "تحسين التباين والسطوع (Contrast+)", "أبيض وأسود كلاسيكي (Grayscale)", "ألوان دافئة سينمائية (Warm)"]
-    } else {
-        vec!["Color Enhance: None", "Sharpen Details", "Boost Contrast & Brightness", "Classic Grayscale", "Warm Cinematic Tone"]
-    })), gtk::Expression::NONE);
+    let img_fx_dd = DropDown::new(Some(StringList::new(&
+        vec![t("تحسين الألوان: بدون فلتر", "Color Enhance: None", "色彩增强：无", "色彩增強：無"), t("زيادة الحدة والوضوح (Sharpen)", "Sharpen Details", "锐化细节", "銳化細節"), t("تحسين التباين والسطوع (Contrast+)", "Boost Contrast & Brightness", "增强对比度与亮度", "增強對比與亮度"), t("أبيض وأسود كلاسيكي (Grayscale)", "Classic Grayscale", "经典黑白", "經典黑白"), t("ألوان دافئة سينمائية (Warm)", "Warm Cinematic Tone", "暖调电影风格", "暖調電影風格")]
+    )), gtk::Expression::NONE);
 
     img_box.append(&img_q_row);
     let img_tr_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).homogeneous(true).build();
     img_tr_row.append(&img_size_dd);
     img_tr_row.append(&img_rot_dd);
     img_tr_row.append(&img_fx_dd);
-    let status_label = Label::new(Some((if is_arabic_system() { "جاهز للعمل" } else { "Ready" })));
+    let status_label = Label::new(Some(( t("جاهز للعمل", "Ready", "就绪", "就緒") )));
     status_label.set_wrap(true);
     img_box.append(&img_tr_row);
     img_box.append(&img_wh_row);
@@ -3212,7 +3070,7 @@ fn build_ui(app: &adw::Application) {
     m2v_sep.set_margin_top(10);
     img_box.append(&m2v_sep);
 
-    let m2v_lbl = make_section_heading("video-x-generic-symbolic", if is_ar { "دمج الصور والفريمات إلى فيديو (Merge Images / Frames into Video)" } else { "Merge Images / Frames into Video" });
+    let m2v_lbl = make_section_heading("video-x-generic-symbolic",  t("دمج الصور والفريمات إلى فيديو (Merge Images / Frames into Video)", "Merge Images / Frames into Video", "将图片 / 帧序列合成为视频", "將圖片 / 影格序列合成為影片") );
     img_box.append(&m2v_lbl);
 
     let m2v_files: Rc<RefCell<Vec<PathBuf>>> = Rc::new(RefCell::new(Vec::new()));
@@ -3230,9 +3088,9 @@ fn build_ui(app: &adw::Application) {
     };
 
     let m2v_src_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
-    let m2v_folder_btn = make_icon_btn("folder-open-symbolic", if is_ar { "اختر مجلد الفريمات" } else { "Select Frames Folder" });
+    let m2v_folder_btn = make_icon_btn("folder-open-symbolic",  t("اختر مجلد الفريمات", "Select Frames Folder", "选择帧文件夹", "選擇影格資料夾") );
     m2v_folder_btn.set_hexpand(true);
-    let m2v_files_btn = make_icon_btn("image-x-generic-symbolic", if is_ar { "اختر صوراً محددة" } else { "Select Multiple Images" });
+    let m2v_files_btn = make_icon_btn("image-x-generic-symbolic",  t("اختر صوراً محددة", "Select Multiple Images", "选择多张图片", "選擇多張圖片") );
     m2v_files_btn.set_hexpand(true);
     let m2v_clr_btn = Button::from_icon_name("user-trash-symbolic");
     m2v_src_row.append(&m2v_folder_btn);
@@ -3241,31 +3099,27 @@ fn build_ui(app: &adw::Application) {
     img_box.append(&m2v_src_row);
 
     let m2v_info_lbl = Label::builder()
-        .label(if is_ar { "لم يتم اختيار صور بعد (يدعم PNG, JPG, WebP, AVIF, BMP)" } else { "No images selected yet (supports PNG, JPG, WebP, AVIF, BMP)" })
+        .label( t("لم يتم اختيار صور بعد (يدعم PNG, JPG, WebP, AVIF, BMP)", "No images selected yet (supports PNG, JPG, WebP, AVIF, BMP)", "尚未选择图片（支持 PNG、JPG、WebP、AVIF、BMP）", "尚未選擇圖片（支援 PNG、JPG、WebP、AVIF、BMP）") )
         .xalign(0.0).wrap(true).build();
     img_box.append(&m2v_info_lbl);
 
     let m2v_opts_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).homogeneous(true).build();
-    let m2v_fps_dd = DropDown::new(Some(StringList::new(&if is_ar {
-        vec!["30 FPS (فيديو قياسي)", "60 FPS (فيديو ناعم 60 إطار)", "24 FPS (سينمائي)", "15 FPS (أنميشن / تايم لابس)", "1 FPS (عرض شرائح — 1 ثانية/صورة)", "0.33 FPS (عرض شرائح — 3 ثوانٍ/صورة)", "مخصص (أدخل عدد الفريمات FPS)"]
-    } else {
-        vec!["30 FPS (Standard Video)", "60 FPS (Smooth 60fps)", "24 FPS (Cinema)", "15 FPS (Animation / Timelapse)", "1 FPS (Slideshow — 1 sec/image)", "0.33 FPS (Slideshow — 3 sec/image)", "Custom (Enter FPS)"]
-    })), gtk::Expression::NONE);
-    let m2v_custom_fps_en = Entry::builder().placeholder_text(if is_ar { "أدخل عدد الفريمات (مثال: 18 أو 23.976)" } else { "Enter custom FPS (e.g. 18, 23.976)" }).build();
+    let m2v_fps_dd = DropDown::new(Some(StringList::new(&
+        vec![t("30 FPS (فيديو قياسي)", "30 FPS (Standard Video)", "30 FPS（标准视频）", "30 FPS（標準影片）"), t("60 FPS (فيديو ناعم 60 إطار)", "60 FPS (Smooth 60fps)", "60 FPS（流畅 60 帧）", "60 FPS（流暢 60 影格）"), t("24 FPS (سينمائي)", "24 FPS (Cinema)", "24 FPS（电影）", "24 FPS（電影）"), t("15 FPS (أنميشن / تايم لابس)", "15 FPS (Animation / Timelapse)", "15 FPS（动画 / 延时）", "15 FPS（動畫 / 延時）"), t("1 FPS (عرض شرائح — 1 ثانية/صورة)", "1 FPS (Slideshow — 1 sec/image)", "1 FPS（幻灯片 — 每张 1 秒）", "1 FPS（投影片 — 每張 1 秒）"), t("0.33 FPS (عرض شرائح — 3 ثوانٍ/صورة)", "0.33 FPS (Slideshow — 3 sec/image)", "0.33 FPS（幻灯片 — 每张 3 秒）", "0.33 FPS（投影片 — 每張 3 秒）"), t("مخصص (أدخل عدد الفريمات FPS)", "Custom (Enter FPS)", "自定义（输入帧率）", "自訂（輸入影格率）")]
+    )), gtk::Expression::NONE);
+    let m2v_custom_fps_en = Entry::builder().placeholder_text( t("أدخل عدد الفريمات (مثال: 18 أو 23.976)", "Enter custom FPS (e.g. 18, 23.976)", "输入自定义帧率（如 18、23.976）", "輸入自訂影格率（如 18、23.976）") ).build();
     m2v_custom_fps_en.set_visible(false);
 
-    let m2v_res_dd = DropDown::new(Some(StringList::new(&if is_ar {
-        vec!["الأبعاد: 1920x1080 (Full HD — ملء الشاشة 16:9)", "الأبعاد: 1920x1080 (Full HD — مع حواف 4:3)", "الأبعاد: 3840x2160 (4K UHD — ملء الشاشة 16:9)", "الأبعاد: 1280x720 (HD — ملء الشاشة 16:9)", "الأبعاد: أصلية حسب أول صورة"]
-    } else {
-        vec!["Size: 1920x1080 (Full HD — 16:9 Fill)", "Size: 1920x1080 (Full HD — Keep Aspect)", "Size: 3840x2160 (4K UHD — 16:9 Fill)", "Size: 1280x720 (HD — 16:9 Fill)", "Size: Original (First Image)"]
-    })), gtk::Expression::NONE);
+    let m2v_res_dd = DropDown::new(Some(StringList::new(&
+        vec![t("الأبعاد: 1920x1080 (Full HD — ملء الشاشة 16:9)", "Size: 1920x1080 (Full HD — 16:9 Fill)", "尺寸：1920x1080（全高清 — 16:9 填充）", "尺寸：1920x1080（全高清 — 16:9 填滿）"), t("الأبعاد: 1920x1080 (Full HD — مع حواف 4:3)", "Size: 1920x1080 (Full HD — Keep Aspect)", "尺寸：1920x1080（全高清 — 保持比例）", "尺寸：1920x1080（全高清 — 保持比例）"), t("الأبعاد: 3840x2160 (4K UHD — ملء الشاشة 16:9)", "Size: 3840x2160 (4K UHD — 16:9 Fill)", "尺寸：3840x2160（4K UHD — 16:9 填充）", "尺寸：3840x2160（4K UHD — 16:9 填滿）"), t("الأبعاد: 1280x720 (HD — ملء الشاشة 16:9)", "Size: 1280x720 (HD — 16:9 Fill)", "尺寸：1280x720（高清 — 16:9 填充）", "尺寸：1280x720（高清 — 16:9 填滿）"), t("الأبعاد: أصلية حسب أول صورة", "Size: Original (First Image)", "尺寸：原始（第一张图片）", "尺寸：原始（第一張圖片）")]
+    )), gtk::Expression::NONE);
     m2v_opts_row.append(&m2v_fps_dd);
     m2v_opts_row.append(&m2v_res_dd);
     img_box.append(&m2v_opts_row);
     img_box.append(&m2v_custom_fps_en);
 
     let m2v_aud_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
-    let m2v_aud_btn = make_icon_btn("audio-x-generic-symbolic", if is_ar { "صوت اختياري: بدون" } else { "Optional Audio: None" });
+    let m2v_aud_btn = make_icon_btn("audio-x-generic-symbolic",  t("صوت اختياري: بدون", "Optional Audio: None", "可选音频：无", "選用音訊：無") );
     m2v_aud_btn.set_hexpand(true);
     align_btn_start(&m2v_aud_btn);
     let m2v_aud_clr = Button::from_icon_name("user-trash-symbolic");
@@ -3278,16 +3132,14 @@ fn build_ui(app: &adw::Application) {
     m2v_mid_sep.set_margin_bottom(4);
     img_box.append(&m2v_mid_sep);
 
-    let m2v_hw_dd = DropDown::new(Some(StringList::new(&if is_ar {
-        vec!["[GPU] الترميز: تلقائي كرت الشاشة (GPU Auto)", "🎮 VAAPI (كرت AMD / Intel على لينكس)", "🌋 Vulkan Video (كرت الشاشة)", "[NVIDIA] NVENC (كرت NVIDIA)", "[Intel] Intel QSV (معالج/كرت إنتل)", "[AMD] AMD AMF (ويندوز)", "[CPU] المعالج (CPU libx264)"]
-    } else {
-        vec!["[GPU] Encoder: GPU Auto (Recommended)", "🎮 VAAPI (AMD / Intel Linux GPU)", "🌋 Vulkan Video (GPU)", "[NVIDIA] NVENC (NVIDIA GPU)", "[Intel] Intel QSV (Intel GPU)", "[AMD] AMD AMF (Windows GPU)", "[CPU] CPU (libx264)"]
-    })), gtk::Expression::NONE);
+    let m2v_hw_dd = DropDown::new(Some(StringList::new(&
+        vec![t("[GPU] الترميز: تلقائي كرت الشاشة (GPU Auto)", "[GPU] Encoder: GPU Auto (Recommended)", "[GPU] 编码器：GPU 自动（推荐）", "[GPU] 編碼器：GPU 自動（建議）"), t("🎮 VAAPI (كرت AMD / Intel على لينكس)", "🎮 VAAPI (AMD / Intel Linux GPU)", "🎮 VAAPI（AMD / Intel Linux 显卡）", "🎮 VAAPI（AMD / Intel Linux 顯示卡）"), t("🌋 Vulkan Video (كرت الشاشة)", "🌋 Vulkan Video (GPU)", "🌋 Vulkan Video（GPU）", "🌋 Vulkan Video（GPU）"), t("[NVIDIA] NVENC (كرت NVIDIA)", "[NVIDIA] NVENC (NVIDIA GPU)", "[NVIDIA] NVENC（NVIDIA 显卡）", "[NVIDIA] NVENC（NVIDIA 顯示卡）"), t("[Intel] Intel QSV (معالج/كرت إنتل)", "[Intel] Intel QSV (Intel GPU)", "[Intel] Intel QSV（Intel 显卡）", "[Intel] Intel QSV（Intel 顯示卡）"), t("[AMD] AMD AMF (ويندوز)", "[AMD] AMD AMF (Windows GPU)", "[AMD] AMD AMF（Windows 显卡）", "[AMD] AMD AMF（Windows 顯示卡）"), t("[CPU] المعالج (CPU libx264)", "[CPU] CPU (libx264)", "[CPU] CPU (libx264)", "[CPU] CPU (libx264)")]
+    )), gtk::Expression::NONE);
     m2v_hw_dd.set_hexpand(true);
     img_box.append(&m2v_hw_dd);
 
     let m2v_act_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).build();
-    let m2v_out_btn = make_icon_btn("folder-open-symbolic", if is_ar { "اختر مجلد الإخراج (إلزامي)" } else { "Select Output Folder (Required)" });
+    let m2v_out_btn = make_icon_btn("folder-open-symbolic",  t("اختر مجلد الإخراج (إلزامي)", "Select Output Folder (Required)", "选择输出文件夹（必填）", "選擇輸出資料夾（必填）") );
     m2v_out_btn.set_hexpand(true);
     align_btn_start(&m2v_out_btn);
     let m2v_out_clr = Button::from_icon_name("user-trash-symbolic");
@@ -3295,9 +3147,9 @@ fn build_ui(app: &adw::Application) {
     m2v_pb.add_css_class("studio-progress");
     m2v_pb.set_size_request(135, -1);
     m2v_pb.set_valign(gtk::Align::Center);
-    let m2v_run_btn = make_icon_btn("media-playback-start-symbolic", if is_ar { "دمج الصور إلى فيديو" } else { "Merge to Video" });
+    let m2v_run_btn = make_icon_btn("media-playback-start-symbolic",  t("دمج الصور إلى فيديو", "Merge to Video", "合成为视频", "合成影片") );
     m2v_run_btn.add_css_class("suggested-action");
-    let m2v_cancel_btn = make_icon_btn("process-stop-symbolic", if is_ar { "إيقاف" } else { "Cancel" });
+    let m2v_cancel_btn = make_icon_btn("process-stop-symbolic",  t("إلغاء", "Cancel", "取消", "取消") );
     m2v_cancel_btn.set_sensitive(false);
     m2v_act_row.append(&m2v_out_btn);
     m2v_act_row.append(&m2v_out_clr);
@@ -3338,7 +3190,7 @@ fn build_ui(app: &adw::Application) {
                         imgs.sort_by_key(|p| natural_key(&p.file_name().unwrap_or_default().to_string_lossy()));
                         let cnt = imgs.len();
                         *mf2.borrow_mut() = imgs;
-                        il2.set_text(&if is_arabic_system() { format!("✅ تم العثور على {} صورة: {}", cnt, dir_path.display()) } else { format!("✅ Found {} images: {}", cnt, dir_path.display()) });
+                        il2.set_text(& tf!("✅ تم العثور على {} صورة: {}", "✅ Found {} images: {}", "✅ 找到 {} 张图片：{}", "✅ 找到 {} 張圖片：{}", cnt, dir_path.display()) );
                     }}
                 });
             }
@@ -3356,14 +3208,14 @@ fn build_ui(app: &adw::Application) {
                         for i in 0..list.n_items() { if let Some(f) = list.item(i).and_then(|o| o.downcast::<gio::File>().ok()) { if let Some(p) = f.path() { imgs.push(p); } } }
                         let cnt = imgs.len();
                         *mf2.borrow_mut() = imgs;
-                        il2.set_text(&if is_arabic_system() { format!("✅ تم اختيار {} صورة محددة", cnt) } else { format!("✅ Selected {} images", cnt) });
+                        il2.set_text(& tf!("✅ تم اختيار {} صورة محددة", "✅ Selected {} images", "✅ 已选择 {} 张图片", "✅ 已選擇 {} 張圖片", cnt) );
                     }
                 });
             }
         });
     }
 
-    { let (mf, il) = (m2v_files.clone(), m2v_info_lbl.clone()); m2v_clr_btn.connect_clicked(move |_| { mf.borrow_mut().clear(); il.set_text(if is_arabic_system() { "تم المسح" } else { "Cleared" }); }); }
+    { let (mf, il) = (m2v_files.clone(), m2v_info_lbl.clone()); m2v_clr_btn.connect_clicked(move |_| { mf.borrow_mut().clear(); il.set_text( t("تم المسح", "Cleared", "已清除", "已清除") ); }); }
 
     {
         let (wf, ma, ab) = (window.downgrade(), m2v_audio.clone(), m2v_aud_btn.clone());
@@ -3376,7 +3228,7 @@ fn build_ui(app: &adw::Application) {
             }
         });
         let (ma3, ab3) = (m2v_audio.clone(), m2v_aud_btn.clone());
-        m2v_aud_clr.connect_clicked(move |_| { *ma3.borrow_mut() = None; ab3.set_label(if is_arabic_system() { "صوت اختياري: بدون" } else { "Optional Audio: None" }); });
+        m2v_aud_clr.connect_clicked(move |_| { *ma3.borrow_mut() = None; ab3.set_label( t("صوت اختياري: بدون", "Optional Audio: None", "可选音频：无", "選用音訊：無") ); });
     }
 
     {
@@ -3390,7 +3242,7 @@ fn build_ui(app: &adw::Application) {
             }
         });
         let (mo3, ob3) = (m2v_out_dir.clone(), m2v_out_btn.clone());
-        m2v_out_clr.connect_clicked(move |_| { *mo3.borrow_mut() = None; ob3.set_label(if is_arabic_system() { "اختر مجلد الإخراج (إلزامي)" } else { "Select Output Folder (Required)" }); });
+        m2v_out_clr.connect_clicked(move |_| { *mo3.borrow_mut() = None; ob3.set_label( t("اختر مجلد الإخراج (إلزامي)", "Select Output Folder (Required)", "选择输出文件夹（必填）", "選擇輸出資料夾（必填）") ); });
     }
 
     {
@@ -3399,7 +3251,7 @@ fn build_ui(app: &adw::Application) {
             if let Ok(mut g) = ch_c.lock() { if let Some(mut c) = g.take() { let _ = c.kill(); } }
             cb_c.set_sensitive(false); cb_c.remove_css_class("destructive-action");
             rb_c.set_sensitive(true); pb_c.set_fraction(0.0);
-            il_c.set_text(if is_arabic_system() { "تم إيقاف عملية الدمج." } else { "Merge cancelled." });
+            il_c.set_text( t("تم إيقاف عملية الدمج.", "Merge cancelled.", "已取消合成。", "已取消合成。") );
         });
     }
     {
@@ -3411,11 +3263,11 @@ fn build_ui(app: &adw::Application) {
         m2v_run_btn.connect_clicked(move |btn| {
             let imgs = mf.borrow().clone();
             if imgs.is_empty() {
-                let msg = if is_arabic_system() { "⚠️ اختر مجلد فريمات أو صوراً أولاً!" } else { "⚠️ Please select frames or images first!" };
+                let msg =  t("⚠️ اختر مجلد فريمات أو صوراً أولاً!", "⚠️ Please select frames or images first!", "⚠️ 请先选择帧或图片！", "⚠️ 請先選擇影格或圖片！") ;
                 il.set_text(msg); st_w.set_text(msg); return;
             }
             let Some(out_dir) = mo.borrow().clone() else {
-                let msg = if is_arabic_system() { "⚠️ يجب اختيار مجلد الإخراج أولاً!" } else { "⚠️ Please select an output folder first!" };
+                let msg =  t("⚠️ يجب اختيار مجلد الإخراج أولاً!", "⚠️ Please select an output folder first!", "⚠️ 请先选择输出文件夹！", "⚠️ 請先選擇輸出資料夾！") ;
                 il.set_text(msg); st_w.set_text(msg);
                 ob_w.add_css_class("destructive-action");
                 let ob_tmp = ob_w.clone();
@@ -3459,7 +3311,7 @@ fn build_ui(app: &adw::Application) {
             let (b_clone, cb_clone, il_clone, ch_bg, pb_clone) = (btn.clone(), cbtn.clone(), il.clone(), ch_arc.clone(), pb_w.clone());
             b_clone.set_sensitive(false); cb_clone.set_sensitive(true); cb_clone.add_css_class("destructive-action");
             pb_clone.set_fraction(0.02);
-            il_clone.set_text(&if is_arabic_system() { format!("⏳ جاري الدمج ({})...", vcodec) } else { format!("⏳ Merging ({})...", vcodec) });
+            il_clone.set_text(& tf!("⏳ جاري الدمج ({})...", "⏳ Merging ({})...", "⏳ 正在合成 ({})...", "⏳ 正在合成 ({})...", vcodec) );
 
             enum M2vMsg { Prog(f64), Done(Result<String, String>) }
             let (tx, rx) = mpsc::channel::<M2vMsg>();
@@ -3511,7 +3363,7 @@ fn build_ui(app: &adw::Application) {
                                     Ok(None) => {}
                                     Err(e) => { *g = None; break Err(e.to_string()); }
                                 }
-                            } else { break Err(if is_arabic_system() { "تم الإيقاف" } else { "Cancelled" }.into()); }
+                            } else { break Err( t("تم الإيقاف", "Cancelled", "已取消", "已取消") .into()); }
                         };
                         let _ = std::fs::remove_file(&list_str);
                         let _ = tx.send(M2vMsg::Done(out_res));
@@ -3529,7 +3381,7 @@ fn build_ui(app: &adw::Application) {
                             match r {
                                 Ok(saved) => {
                                     pb_clone.set_fraction(1.0); pb_clone.set_text(Some("100%"));
-                                    il_clone.set_text(&if is_arabic_system() { format!("✅ تم إنشاء الفيديو بنجاح: {}", saved) } else { format!("✅ Video created successfully: {}", saved) });
+                                    il_clone.set_text(& tf!("✅ تم إنشاء الفيديو بنجاح: {}", "✅ Video created successfully: {}", "✅ 视频生成成功：{}", "✅ 影片產生成功：{}", saved) );
                                 }
                                 Err(err) => { pb_clone.set_fraction(0.0); il_clone.set_text(&format!("ℹ️ {}", err)); }
                             }
@@ -3542,7 +3394,7 @@ fn build_ui(app: &adw::Application) {
         });
     }
 
-    view_stack.add_titled_with_icon(&wrap_in_scroll(&img_box), Some("images"), if is_ar { "الصور" } else { "Images" }, "image-x-generic-symbolic");
+    view_stack.add_titled_with_icon(&wrap_in_scroll(&img_box), Some("images"),  t("الصور", "Images", "图片", "圖片") , "image-x-generic-symbolic");
 
     // --- Bottom Action Bar ---
     let bottom_box = Box::builder()
@@ -3555,7 +3407,7 @@ fn build_ui(app: &adw::Application) {
         .build();
 
     let cmd_entry = Entry::builder()
-        .placeholder_text((if is_arabic_system() { "معاينة أمر ffmpeg الكامل (يمكنك تعديله يدوياً قبل التشغيل)" } else { "Live ffmpeg command preview (editable before running)" }))
+        .placeholder_text(( t("معاينة أمر ffmpeg الكامل (يمكنك تعديله يدوياً قبل التشغيل)", "Live ffmpeg command preview (editable before running)", "实时 ffmpeg 命令预览（运行前可编辑）", "即時 ffmpeg 指令預覽（執行前可編輯）") ))
         .build();
     let progress_bar = ProgressBar::builder().show_text(true).build();
     progress_bar.add_css_class("studio-progress");
@@ -3569,10 +3421,10 @@ fn build_ui(app: &adw::Application) {
     }
 
     let buttons_row = Box::builder().orientation(Orientation::Horizontal).spacing(5).halign(gtk::Align::Center).build();
-    let build_cmd_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("view-refresh-symbolic").label(if is_arabic_system() { "تحديث الأمر من الحقول" } else { "Refresh Command" }).build()).build();
-    let convert_btn = make_icon_btn("media-playback-start-symbolic", if is_arabic_system() { "بدء التحويل" } else { "Start Encoding" });
+    let build_cmd_btn = Button::builder().child(&adw::ButtonContent::builder().icon_name("view-refresh-symbolic").label( t("تحديث الأمر من الحقول", "Refresh Command", "刷新命令", "重新整理指令") ).build()).build();
+    let convert_btn = make_icon_btn("media-playback-start-symbolic",  t("بدء التحويل", "Start Encoding", "开始编码", "開始編碼") );
     convert_btn.add_css_class("suggested-action");
-    let cancel_btn = make_icon_btn("process-stop-symbolic", if is_arabic_system() { "إيقاف" } else { "Cancel" });
+    let cancel_btn = make_icon_btn("process-stop-symbolic",  t("إلغاء", "Cancel", "取消", "取消") );
     cancel_btn.add_css_class("destructive-action");
     cancel_btn.set_sensitive(false);
 
@@ -3581,7 +3433,7 @@ fn build_ui(app: &adw::Application) {
     let (ws, es, ms, szs, cls, outs, shds) = (window.downgrade(), sub_en.clone(), sub_mode.clone(), sub_size.clone(), sub_col.clone(), sub_outline_dd.clone(), sub_shadow_dd.clone());
     sub_sel_btn.connect_clicked(move |_| { if let Some(w) = ws.upgrade() { let (ec, mc, szc, clc, outc, shdc) = (es.clone(), ms.clone(), szs.clone(), cls.clone(), outs.clone(), shds.clone()); FileDialog::builder().build().open(Some(&w), gio::Cancellable::NONE, move |r| { if let Ok(f) = r { if let Some(p) = f.path() { let ps = p.to_string_lossy().to_string(); ec.set_text(&ps); if mc.selected()==0 { mc.set_selected(2); } if ps.to_lowercase().ends_with(".ass") { szc.set_selected(0); clc.set_selected(0); outc.set_selected(0); shdc.set_selected(0); } } } }); } });
     let (ec2, mc2) = (sub_en.clone(), sub_mode.clone()); sub_clr_btn.connect_clicked(move |_| { ec2.set_text(""); mc2.set_selected(0); });
-    let open_dir_btn = make_icon_btn("folder-open-symbolic", if is_ar { "فتح المجلد" } else { "Open Folder" });
+    let open_dir_btn = make_icon_btn("folder-open-symbolic",  t("فتح المجلد", "Open Folder", "打开文件夹", "開啟資料夾") );
     let (so, oo) = (selected_file.clone(), output_name_entry.clone());
     open_dir_btn.connect_clicked(move |_| {
         let c = oo.text().trim().to_string();
@@ -3613,11 +3465,11 @@ fn build_ui(app: &adw::Application) {
     action_bar.append(&buttons_row);
     action_bar.append(&status_label);
 
-    bottom_box.append(&Label::new(Some((if is_arabic_system() { "الأمر النهائي (ينفذ ما هو مكتوب هنا):" } else { "Final Command (executes exact text below):" }))));
+    bottom_box.append(&Label::new(Some(( t("الأمر النهائي (ينفذ ما هو مكتوب هنا):", "Final Command (executes exact text below):", "最终命令（将按下方文本原样执行）：", "最終指令（將依下方文字原樣執行）：") ))));
     let cmd_row = Box::new(Orientation::Horizontal, 6);
     cmd_entry.set_hexpand(true);
-    let copy_cmd_btn = make_icon_btn("edit-copy-symbolic", if is_arabic_system() { "نسخ" } else { "Copy" });
-    copy_cmd_btn.set_tooltip_text(Some(if is_arabic_system() { "نسخ الأمر النهائي إلى الحافظة" } else { "Copy final FFmpeg command to clipboard" }));
+    let copy_cmd_btn = make_icon_btn("edit-copy-symbolic",  t("نسخ", "Copy", "复制", "複製") );
+    copy_cmd_btn.set_tooltip_text(Some( t("نسخ الأمر النهائي إلى الحافظة", "Copy final FFmpeg command to clipboard", "复制最终 FFmpeg 命令到剪贴板", "複製最終 FFmpeg 指令到剪貼簿") ));
     {
         let ce = cmd_entry.clone();
         let btn = copy_cmd_btn.clone();
@@ -3625,10 +3477,10 @@ fn build_ui(app: &adw::Application) {
             let text = ce.text();
             if let Some(display) = gdk::Display::default() {
                 display.clipboard().set_text(text.as_str());
-                btn.set_label(if is_arabic_system() { "✅ تم النسخ" } else { "✅ Copied" });
+                btn.set_label( t("✅ تم النسخ", "✅ Copied", "✅ 已复制", "✅ 已複製") );
                 let b = btn.clone();
                 glib::timeout_add_local_once(Duration::from_secs(2), move || {
-                    b.set_label(if is_arabic_system() { "نسخ" } else { "Copy" });
+                    b.set_label( t("نسخ", "Copy", "复制", "複製") );
                 });
             }
         });
@@ -3820,8 +3672,11 @@ fn build_ui(app: &adw::Application) {
                     if !ev_en.text().contains("-level") { args.extend(["-level".into(), "3".into(), "-g".into(), "1".into()]); }
                 }
 
-                let p_raw = get_dropdown_text(&pre_dd, (if is_arabic_system() { "افتراضي" } else { "Default" }));
-                if !p_raw.starts_with((if is_arabic_system() { "افتراضي" } else { "Default" })) && !p_raw.starts_with("غير متاح") && !p_raw.starts_with("Default") && !p_raw.starts_with("Not available") {
+                let default_lbl = t("افتراضي", "Default", "默认", "預設");
+                let p_raw = get_dropdown_text(&pre_dd, default_lbl);
+                let is_preset_placeholder = ["افتراضي", "Default", "默认", "預設", "غير متاح", "Not available", "此编码器不支持", "此編碼器不支援"]
+                    .iter().any(|p| p_raw.starts_with(p));
+                if !is_preset_placeholder {
                     let p_val = p_raw.split_whitespace().next().unwrap_or("").to_string();
                     if !p_val.is_empty() {
                         match p_mode {
@@ -4479,7 +4334,7 @@ fn build_ui(app: &adw::Application) {
         let rp7 = refresh_preview.clone(); img_h_entry.connect_changed(move |_| rp7());
         let win_i = window.clone(); let if_s = img_file.clone(); let pic_i = img_pic.clone(); let strip_i = img_strip_box.clone(); let ibd_i = img_batch_dir.clone(); let info_i = img_info_lbl.clone(); let rp_i = refresh_preview.clone();
         img_sel_btn.connect_clicked(move |_| {
-            let dlg = gtk::FileDialog::builder().title(if is_ar { "اختر صورة" } else { "Select Image" }).build();
+            let dlg = gtk::FileDialog::builder().title( t("اختر صورة", "Select Image", "选择图片", "選擇圖片") ).build();
             let filter = gtk::FileFilter::new();
             for ext in ["png","jpg","jpeg","webp","avif","bmp","tiff","tif","gif","heic","PNG","JPG","JPEG","WEBP","AVIF"] { filter.add_suffix(ext); }
             let filters = gio::ListStore::new::<gtk::FileFilter>(); filters.append(&filter); dlg.set_filters(Some(&filters));
@@ -4504,38 +4359,30 @@ fn build_ui(app: &adw::Application) {
         );
         audio_extract_btn.connect_clicked(move |_| {
             let Some(inp) = sel_fa.borrow().clone() else {
-                st_va.set_text(if is_ar { "⚠️ اختر ملف فيديو أولاً من تبويب الملف والصيغة." } else { "⚠️ Please select a video file first." });
+                st_va.set_text( t("⚠️ اختر ملف فيديو أولاً من تبويب الملف والصيغة.", "⚠️ Please select a video file first.", "⚠️ 请先选择一个视频文件。", "⚠️ 請先選擇一個影片檔案。") );
                 return;
             };
             let dlg = gtk::Window::builder()
                 .transient_for(&win_a)
                 .modal(true)
-                .title(if is_ar { "استخراج الصوت من الفيديو" } else { "Extract Audio from Video" })
+                .title( t("استخراج الصوت من الفيديو", "Extract Audio from Video", "从视频提取音频", "從影片擷取音訊") )
                 .default_width(420)
                 .build();
             let vbox = Box::builder().orientation(Orientation::Vertical).spacing(12).margin_top(16).margin_bottom(16).margin_start(16).margin_end(16).build();
-            vbox.append(&Label::builder().label(if is_ar { "اختر صيغة الصوت المستخرج:" } else { "Select output audio format:" }).xalign(0.0).build());
-            let fmt_dd = DropDown::from_strings(if is_ar {
+            vbox.append(&Label::builder().label( t("اختر صيغة الصوت المستخرج:", "Select output audio format:", "选择输出音频格式：", "選擇輸出音訊格式：") ).xalign(0.0).build());
+            let fmt_dd = DropDown::from_strings(
                 &[
-                    "الأصلي دون فقدان جودة (Copy / MKA)",
-                    "MP3 عالي الجودة (320kbps)",
-                    "AAC متوافق (256kbps)",
-                    "FLAC غير مضغوط (بدون فقدان جودة)",
-                    "WAV غير مضغوط (PCM)",
+                    t("الأصلي دون فقدان جودة (Copy / MKA)", "Original Lossless (Copy / MKA)", "原始无损（复制 / MKA）", "原始無損（複製 / MKA）"),
+                    t("MP3 عالي الجودة (320kbps)", "MP3 High Quality (320kbps)", "MP3 高质量 (320kbps)", "MP3 高品質 (320kbps)"),
+                    t("AAC متوافق (256kbps)", "AAC Compatible (256kbps)", "AAC 兼容 (256kbps)", "AAC 相容 (256kbps)"),
+                    t("FLAC غير مضغوط (بدون فقدان جودة)", "FLAC Lossless", "FLAC 无损", "FLAC 無損"),
+                    t("WAV غير مضغوط (PCM)", "WAV Uncompressed (PCM)", "WAV 无压缩 (PCM)", "WAV 無壓縮 (PCM)"),
                 ]
-            } else {
-                &[
-                    "Original Lossless (Copy / MKA)",
-                    "MP3 High Quality (320kbps)",
-                    "AAC Compatible (256kbps)",
-                    "FLAC Lossless",
-                    "WAV Uncompressed (PCM)",
-                ]
-            });
+            );
             vbox.append(&fmt_dd);
             let btn_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).halign(gtk::Align::End).build();
-            let cancel_btn = Button::with_label(if is_ar { "إلغاء" } else { "Cancel" });
-            let go_btn = Button::with_label(if is_ar { "استخراج الآن" } else { "Extract Now" });
+            let cancel_btn = Button::with_label( t("إلغاء", "Cancel", "取消", "取消") );
+            let go_btn = Button::with_label( t("استخراج الآن", "Extract Now", "立即提取", "立即擷取") );
             go_btn.add_css_class("suggested-action");
             btn_row.append(&cancel_btn);
             btn_row.append(&go_btn);
@@ -4579,7 +4426,7 @@ fn build_ui(app: &adw::Application) {
                 fargs.push(out_str.clone());
 
                 dlg_g.close();
-                st_u.set_text(if is_ar { "⏳ جاري استخراج الصوت من الفيديو..." } else { "⏳ Extracting audio from video..." });
+                st_u.set_text( t("⏳ جاري استخراج الصوت من الفيديو...", "⏳ Extracting audio from video...", "⏳ 正在从视频提取音频...", "⏳ 正在從影片擷取音訊...") );
                 pb_u.set_fraction(0.25);
 
                 let (tx, rx) = std::sync::mpsc::channel::<Result<String, String>>();
@@ -4602,11 +4449,9 @@ fn build_ui(app: &adw::Application) {
                         Ok(Ok(saved)) => {
                             pb_t.set_fraction(1.0);
                             let fname = Path::new(&saved).file_name().and_then(|n| n.to_str()).unwrap_or(&saved);
-                            st_t.set_text(&if is_ar {
-                                format!("✅ تم استخراج الصوت بنجاح: {}", fname)
-                            } else {
-                                format!("✅ Audio extracted successfully: {}", fname)
-                            });
+                            st_t.set_text(&
+                                tf!("✅ تم استخراج الصوت بنجاح: {}", "✅ Audio extracted successfully: {}", "✅ 音频提取成功：{}", "✅ 音訊擷取成功：{}", fname)
+                            );
                             glib::ControlFlow::Break
                         }
                         Ok(Err(e)) => { pb_t.set_fraction(0.0); st_t.set_text(&format!("[X] {}", e)); glib::ControlFlow::Break }
@@ -4625,7 +4470,7 @@ fn build_ui(app: &adw::Application) {
         );
         vf_extract_btn.connect_clicked(move |_| {
             let Some(inp) = sel_f.borrow().clone() else {
-                st_v.set_text(if is_ar { "⚠️ اختر ملف فيديو أولاً من تبويب الملف والصيغة." } else { "⚠️ Please select a video file first." });
+                st_v.set_text( t("⚠️ اختر ملف فيديو أولاً من تبويب الملف والصيغة.", "⚠️ Please select a video file first.", "⚠️ 请先选择一个视频文件。", "⚠️ 請先選擇一個影片檔案。") );
                 return;
             };
             let p = Path::new(&inp);
@@ -4669,7 +4514,7 @@ fn build_ui(app: &adw::Application) {
             else if ext == "avif" { fargs.extend(["-crf".into(), "22".into(), "-pix_fmt".into(), "yuv420p".into()]); }
             fargs.push(out_pattern);
 
-            st_v.set_text(if is_ar { "⏳ جاري استخراج صور الفيديو..." } else { "⏳ Extracting video frames..." });
+            st_v.set_text( t("⏳ جاري استخراج صور الفيديو...", "⏳ Extracting video frames...", "⏳ 正在提取视频帧...", "⏳ 正在擷取影片影格...") );
             pb_v.set_fraction(0.25);
 
             let (tx, rx) = std::sync::mpsc::channel::<Result<usize, String>>();
@@ -4725,11 +4570,9 @@ fn build_ui(app: &adw::Application) {
                             });
                         }
                         pb_u.set_fraction(1.0);
-                        st_u.set_text(&if is_ar {
-                            format!("✅ تم استخراج {} صورة داخل مجلد: {}", cnt, out_dir_u.file_name().and_then(|n| n.to_str()).unwrap_or(""))
-                        } else {
-                            format!("✅ Extracted {} frame(s) into: {}", cnt, out_dir_u.file_name().and_then(|n| n.to_str()).unwrap_or(""))
-                        });
+                        st_u.set_text(&
+                            tf!("✅ تم استخراج {} صورة داخل مجلد: {}", "✅ Extracted {} frame(s) into: {}", "✅ 已提取 {} 帧至：{}", "✅ 已擷取 {} 影格至：{}", cnt, out_dir_u.file_name().and_then(|n| n.to_str()).unwrap_or(t("", "", "", "")))
+                        );
                         if let Ok(mut sf) = sel_u.try_borrow_mut() { *sf = Some(out_dir_u.join("index.png").to_string_lossy().to_string()); }
                         glib::ControlFlow::Break
                     }
@@ -4788,13 +4631,13 @@ fn build_ui(app: &adw::Application) {
         let win_b = window.clone(); let st_b = status_label.clone(); let sel_f_batch = selected_file.clone();
         let if_b = img_file.clone(); let ibd_b = img_batch_dir.clone(); let strip_b = img_strip_box.clone(); let pic_b = img_pic.clone(); let info_b = img_info_lbl.clone(); let rp_b = refresh_preview.clone();
         img_batch_btn.connect_clicked(move |_| {
-            let dlg = gtk::FileDialog::builder().title(if is_ar { "اختر مجلد الصور للتحويل الجماعي" } else { "Select Folder for Batch Conversion" }).build();
+            let dlg = gtk::FileDialog::builder().title( t("اختر مجلد الصور للتحويل الجماعي", "Select Folder for Batch Conversion", "选择批量转换文件夹", "選擇批次轉換資料夾") ).build();
             let st = st_b.clone(); let sf_c = sel_f_batch.clone();
             let if_c = if_b.clone(); let ibd_c = ibd_b.clone(); let strip_c = strip_b.clone(); let pic_c = pic_b.clone(); let info_c = info_b.clone(); let rp_c = rp_b.clone();
             dlg.select_folder(Some(&win_b), gio::Cancellable::NONE, move |res| {
                 if let Ok(Some(dir)) = res.map(|f| f.path()) {
                     let mut imgs: Vec<_> = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().and_then(|x| x.to_str()).map(|ext| ["png","jpg","jpeg","webp","avif","bmp","tiff","tif"].contains(&ext.to_lowercase().as_str())).unwrap_or(false)).collect();
-                    if imgs.is_empty() { st.set_text(if is_ar { "⚠️ لم يتم العثور على صور داخل هذا المجلد." } else { "⚠️ No supported images found in this folder." }); return; }
+                    if imgs.is_empty() { st.set_text( t("⚠️ لم يتم العثور على صور داخل هذا المجلد.", "⚠️ No supported images found in this folder.", "⚠️ 此文件夹中未找到支持的图片。", "⚠️ 此資料夾中未找到支援的圖片。") ); return; }
                     let out_dir = dir.join("FFmpegStudio_Converted"); if let Ok(mut sf) = sf_c.try_borrow_mut() { *sf = Some(out_dir.join("index.png").to_string_lossy().to_string()); }
                     imgs.sort_by(|a, b| natural_key(&a.file_name().and_then(|n| n.to_str()).unwrap_or("")).cmp(&natural_key(&b.file_name().and_then(|n| n.to_str()).unwrap_or(""))));
                     *if_c.borrow_mut() = None; *ibd_c.borrow_mut() = Some(dir.clone());
@@ -4804,8 +4647,8 @@ fn build_ui(app: &adw::Application) {
                         let p = gtk::Picture::for_file(&gio::File::for_path(&imgs[idx])); p.set_size_request(110, 95); p.set_can_shrink(true); strip_c.append(&p);
                     }
                     pic_c.set_visible(false); strip_c.set_visible(true);
-                    info_c.set_text(&format!("📁 {} ({} {})", dir.file_name().and_then(|x| x.to_str()).unwrap_or(""), n, if is_ar { "صورة جاهزة — اختر الصيغة ثم اضغط بدء المعالجة بالأسفل" } else { "images ready — pick format then click Start Encoding" }));
-                    st.set_text(if is_ar { "✅ تم تحميل المجلد ومعاينة 4 صور — اضغط «بدء المعالجة» بالأسفل." } else { "✅ Folder loaded with 4 previews — click Start Encoding below." });
+                    info_c.set_text(&format!("📁 {} ({} {})", dir.file_name().and_then(|x| x.to_str()).unwrap_or(""), n,  t("صورة جاهزة — اختر الصيغة ثم اضغط بدء المعالجة بالأسفل", "images ready — pick format then click Start Encoding", "张图片已就绪 — 选择格式后点击「开始编码」", "張圖片已就緒 — 選擇格式後點擊「開始編碼」") ));
+                    st.set_text( t("✅ تم تحميل المجلد ومعاينة 4 صور — اضغط «بدء المعالجة» بالأسفل.", "✅ Folder loaded with 4 previews — click Start Encoding below.", "✅ 已加载文件夹并显示 4 张预览 — 请点击下方「开始编码」。", "✅ 已載入資料夾並顯示 4 張預覽 — 請點擊下方「開始編碼」。") );
                     rp_c();
                 }
             });
@@ -4828,39 +4671,39 @@ fn build_ui(app: &adw::Application) {
         match mode {
             PresetMode::None => {
                 p_dd_preset.set_sensitive(false);
-                p_lbl_preset.set_text((if is_arabic_system() { "سرعة الضغط (غير مدعومة لهذا الترميز):" } else { "Encoding Speed (Not supported for this codec):" }));
+                p_lbl_preset.set_text(( t("سرعة الضغط (غير مدعومة لهذا الترميز):", "Encoding Speed (Not supported for this codec):", "编码速度（此编码器不支持）：", "編碼速度（此編碼器不支援）：") ));
             }
             PresetMode::CpuUsed | PresetMode::Rav1eSpeed => {
                 p_dd_preset.set_sensitive(true);
-                p_lbl_preset.set_text((if is_arabic_system() { "سرعة الضغط (-cpu-used لـ VPX/AV1):" } else { "Encoding Speed (-cpu-used for VPX/AV1):" }));
+                p_lbl_preset.set_text(( t("سرعة الضغط (-cpu-used لـ VPX/AV1):", "Encoding Speed (-cpu-used for VPX/AV1):", "编码速度（VPX/AV1 的 -cpu-used）：", "編碼速度（VPX/AV1 的 -cpu-used）：") ));
             }
             PresetMode::SvtAv1 => {
                 p_dd_preset.set_sensitive(true);
-                p_lbl_preset.set_text((if is_arabic_system() { "سرعة الضغط (-preset 0..13 لـ SVT-AV1):" } else { "Encoding Speed (-preset 0..13 for SVT-AV1):" }));
+                p_lbl_preset.set_text(( t("سرعة الضغط (-preset 0..13 لـ SVT-AV1):", "Encoding Speed (-preset 0..13 for SVT-AV1):", "编码速度（SVT-AV1 的 -preset 0..13）：", "編碼速度（SVT-AV1 的 -preset 0..13）：") ));
             }
             PresetMode::Nvenc => {
                 p_dd_preset.set_sensitive(true);
-                p_lbl_preset.set_text((if is_arabic_system() { "سرعة الضغط (-preset p1..p7 لـ NVENC):" } else { "Encoding Speed (-preset p1..p7 for NVENC):" }));
+                p_lbl_preset.set_text(( t("سرعة الضغط (-preset p1..p7 لـ NVENC):", "Encoding Speed (-preset p1..p7 for NVENC):", "编码速度（NVENC 的 -preset p1..p7）：", "編碼速度（NVENC 的 -preset p1..p7）：") ));
             }
             PresetMode::QsvPreset => {
                 p_dd_preset.set_sensitive(true);
-                p_lbl_preset.set_text((if is_arabic_system() { "سرعة الضغط (-preset لـ Intel QSV):" } else { "Encoding Speed (-preset for Intel QSV):" }));
+                p_lbl_preset.set_text(( t("سرعة الضغط (-preset لـ Intel QSV):", "Encoding Speed (-preset for Intel QSV):", "编码速度（Intel QSV 的 -preset）：", "編碼速度（Intel QSV 的 -preset）：") ));
             }
             PresetMode::VaapiCompression => {
                 p_dd_preset.set_sensitive(true);
-                p_lbl_preset.set_text((if is_arabic_system() { "مستوى الضغط (-compression_level لـ VAAPI):" } else { "Compression Level (-compression_level for VAAPI):" }));
+                p_lbl_preset.set_text(( t("مستوى الضغط (-compression_level لـ VAAPI):", "Compression Level (-compression_level for VAAPI):", "压缩级别（VAAPI 的 -compression_level）：", "壓縮級別（VAAPI 的 -compression_level）：") ));
             }
             PresetMode::VulkanUsage => {
                 p_dd_preset.set_sensitive(true);
-                p_lbl_preset.set_text((if is_arabic_system() { "وضع السرعة/الجودة (-usage لـ Vulkan):" } else { "Encoding Usage (-usage for Vulkan):" }));
+                p_lbl_preset.set_text(( t("وضع السرعة/الجودة (-usage لـ Vulkan):", "Encoding Usage (-usage for Vulkan):", "编码用途（Vulkan 的 -usage）：", "編碼用途（Vulkan 的 -usage）：") ));
             }
             PresetMode::AmfQuality => {
                 p_dd_preset.set_sensitive(true);
-                p_lbl_preset.set_text((if is_arabic_system() { "جودة/سرعة الضغط (-quality لـ AMD AMF):" } else { "Encoding Quality/Speed (-quality for AMD AMF):" }));
+                p_lbl_preset.set_text(( t("جودة/سرعة الضغط (-quality لـ AMD AMF):", "Encoding Quality/Speed (-quality for AMD AMF):", "编码质量/速度（AMD AMF 的 -quality）：", "編碼品質/速度（AMD AMF 的 -quality）：") ));
             }
             PresetMode::StandardPreset => {
                 p_dd_preset.set_sensitive(true);
-                p_lbl_preset.set_text((if is_arabic_system() { "سرعة الضغط (-preset):" } else { "Encoding Speed (-preset):" }));
+                p_lbl_preset.set_text(( t("سرعة الضغط (-preset):", "Encoding Speed (-preset):", "编码速度 (-preset)：", "編碼速度 (-preset)：") ));
             }
         }
         rp_v();
@@ -4877,7 +4720,7 @@ fn build_ui(app: &adw::Application) {
             let cur_e = { let v = parse_trim_sec(&te_e.text()); if v > 0.0 { v.min(dur) } else { dur } };
             let st_val = Rc::new(RefCell::new(cur_s));
             let en_val = Rc::new(RefCell::new(cur_e));
-            let dlg = gtk::Window::builder().title(if is_ar { "✂️ استوديو قص الفيديو الدقيق" } else { "✂️ Precision Video Trim Studio" }).transient_for(&win_t).modal(true).default_width(660).build();
+            let dlg = gtk::Window::builder().title( t("✂️ استوديو قص الفيديو الدقيق", "✂️ Precision Video Trim Studio", "✂️ 精准视频裁剪工作室", "✂️ 精準影片裁剪工作室") ).transient_for(&win_t).modal(true).default_width(660).build();
             let root = Box::builder().orientation(Orientation::Vertical).spacing(10).margin_top(14).margin_bottom(14).margin_start(14).margin_end(14).build();
             let pic = gtk::Picture::new(); pic.set_size_request(-1, 210); pic.set_can_shrink(true);
             let frame_box = Box::builder().orientation(Orientation::Vertical).css_classes(["card"]).build();
@@ -4946,12 +4789,12 @@ fn build_ui(app: &adw::Application) {
                 slider.connect_value_changed(move |sc| { let v = sc.value(); sl_c.set_text(&fmt_trim_ts(v)); uf(v); });
             }
             let cap_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).homogeneous(true).build();
-            let set_s_btn = Button::with_label(if is_ar { "📍 تعيين كبداية من الشريط" } else { "📍 Set Start from Slider" });
-            let set_e_btn = Button::with_label(if is_ar { "🏁 تعيين كنهاية من الشريط" } else { "🏁 Set End from Slider" });
+            let set_s_btn = Button::with_label( t("📍 تعيين كبداية من الشريط", "📍 Set Start from Slider", "📍 从滑块设置起点", "📍 從滑桿設定起點") );
+            let set_e_btn = Button::with_label( t("🏁 تعيين كنهاية من الشريط", "🏁 Set End from Slider", "🏁 从滑块设置终点", "🏁 從滑桿設定終點") );
             cap_row.append(&set_s_btn); cap_row.append(&set_e_btn); root.append(&cap_row);
             { let sc = slider.clone(); let sv = st_val.clone(); let sl = s_lbl.clone(); set_s_btn.connect_clicked(move |_| { let v = sc.value(); *sv.borrow_mut() = v; sl.set_text(&fmt_trim_ts(v)); }, ); }
             { let sc = slider.clone(); let ev = en_val.clone(); let el = e_lbl.clone(); set_e_btn.connect_clicked(move |_| { let v = sc.value(); *ev.borrow_mut() = v; el.set_text(&fmt_trim_ts(v)); }, ); }
-            for (title, val_rc, lbl_rc) in [(if is_ar { "البداية:" } else { "Start:" }, st_val.clone(), s_lbl.clone()), (if is_ar { "النهاية:" } else { "End:" }, en_val.clone(), e_lbl.clone())] {
+            for (title, val_rc, lbl_rc) in [( t("البداية:", "Start:", "起点：", "起點：") , st_val.clone(), s_lbl.clone()), ( t("النهاية:", "End:", "终点：", "終點：") , en_val.clone(), e_lbl.clone())] {
                 let r = Box::builder().orientation(Orientation::Horizontal).spacing(6).build();
                 let t_l = Label::new(Some(title)); t_l.set_width_chars(8); r.append(&t_l); r.append(&lbl_rc);
                 let sp = Box::new(Orientation::Horizontal, 0); sp.set_hexpand(true); r.append(&sp);
@@ -4964,11 +4807,11 @@ fn build_ui(app: &adw::Application) {
             }
                         let pre_row = Box::builder().orientation(Orientation::Horizontal).spacing(6).homogeneous(true).build();
             for (lbl, s_new, e_new) in [
-                (if is_ar { "أول 30ث" } else { "First 30s" }, 0.0, 30.0_f64.min(dur)),
-                (if is_ar { "أول 1د" } else { "First 1m" }, 0.0, 60.0_f64.min(dur)),
-                (if is_ar { "آخر 30ث" } else { "Last 30s" }, (dur - 30.0).max(0.0), dur),
-                (if is_ar { "حذف أول 10ث" } else { "Skip 10s" }, 10.0_f64.min(dur), dur),
-                (if is_ar { "حذف أول 30ث" } else { "Skip 30s" }, 30.0_f64.min(dur), dur),
+                ( t("أول 30ث", "First 30s", "前 30 秒", "前 30 秒") , 0.0, 30.0_f64.min(dur)),
+                ( t("أول 1د", "First 1m", "前 1 分钟", "前 1 分鐘") , 0.0, 60.0_f64.min(dur)),
+                ( t("آخر 30ث", "Last 30s", "后 30 秒", "後 30 秒") , (dur - 30.0).max(0.0), dur),
+                ( t("حذف أول 10ث", "Skip 10s", "跳过 10 秒", "略過 10 秒") , 10.0_f64.min(dur), dur),
+                ( t("حذف أول 30ث", "Skip 30s", "跳过 30 秒", "略過 30 秒") , 30.0_f64.min(dur), dur),
             ] {
                 let b = Button::with_label(lbl); let sv = st_val.clone(); let ev = en_val.clone(); let sl = s_lbl.clone(); let el = e_lbl.clone(); let uf = update_frame.clone();
                 b.connect_clicked(move |_| { *sv.borrow_mut() = s_new; *ev.borrow_mut() = e_new; sl.set_text(&fmt_trim_ts(s_new)); el.set_text(&fmt_trim_ts(e_new)); uf(s_new); });
@@ -4976,8 +4819,8 @@ fn build_ui(app: &adw::Application) {
             }
             root.append(&pre_row);
             let act_row = Box::builder().orientation(Orientation::Horizontal).spacing(8).homogeneous(true).build();
-            let apply_b = Button::with_label(if is_ar { "✅ اعتماد القص" } else { "✅ Apply Trim" }); apply_b.add_css_class("suggested-action");
-            let clear_b = Button::builder().child(&adw::ButtonContent::builder().icon_name("view-refresh-symbolic").label(if is_ar { "إلغاء القص" } else { "Clear Trim" }).build()).build();
+            let apply_b = Button::with_label( t("✅ اعتماد القص", "✅ Apply Trim", "✅ 应用裁剪", "✅ 套用裁剪") ); apply_b.add_css_class("suggested-action");
+            let clear_b = Button::builder().child(&adw::ButtonContent::builder().icon_name("view-refresh-symbolic").label( t("إلغاء القص", "Clear Trim", "清除裁剪", "清除裁剪") ).build()).build();
             act_row.append(&apply_b); act_row.append(&clear_b); root.append(&act_row);
             {
                 let sv = st_val.clone(); let ev = en_val.clone(); let tse = ts_e.clone(); let tee = te_e.clone(); let tbc = tb_c.clone(); let rpc = rp_t.clone(); let d_c = dlg.clone();
@@ -4987,13 +4830,13 @@ fn build_ui(app: &adw::Application) {
                     let e_txt = if e_v < dur - 0.05 { fmt_trim_ts(e_v) } else { String::new() };
                     tse.set_text(&s_txt); tee.set_text(&e_txt);
                     if !s_txt.is_empty() || !e_txt.is_empty() { tbc.set_label(&format!("✂️ {} → {}", if s_txt.is_empty() { "00:00:00.00".into() } else { s_txt }, if e_txt.is_empty() { fmt_trim_ts(dur) } else { e_txt })); }
-                    else { tbc.set_label(if is_ar { "✂️ قص الفيديو" } else { "✂️ Trim Video" }); }
+                    else { tbc.set_label( t("✂️ قص الفيديو", "✂️ Trim Video", "✂️ 裁剪视频", "✂️ 裁剪影片") ); }
                     rpc(); d_c.close();
                 });
             }
             {
                 let tse = ts_e.clone(); let tee = te_e.clone(); let tbc = tb_c.clone(); let rpc = rp_t.clone(); let d_c = dlg.clone();
-                clear_b.connect_clicked(move |_| { tse.set_text(""); tee.set_text(""); tbc.set_label(if is_ar { "✂️ قص الفيديو" } else { "✂️ Trim Video" }); rpc(); d_c.close(); });
+                clear_b.connect_clicked(move |_| { tse.set_text(""); tee.set_text(""); tbc.set_label( t("✂️ قص الفيديو", "✂️ Trim Video", "✂️ 裁剪视频", "✂️ 裁剪影片") ); rpc(); d_c.close(); });
             }
             dlg.set_child(Some(&root)); dlg.present();
         });
@@ -5021,39 +4864,29 @@ fn build_ui(app: &adw::Application) {
             let has_vf = !vf_w.text().trim().is_empty() || has_burn_sub;
 
             if vc_txt == "copy" && has_vf {
-                txt_w.set_text(if is_ar {
-                    "ℹ️ تنبيه: وضع (copy) لا يدعم تطبيق فلاتر الفيديو أو حرق الترجمة — سيتم الترميز تلقائياً عبر المعالج (libx264) ما لم تختر ترميزاً آخر."
-                } else {
-                    "ℹ️ Notice: (copy) mode cannot apply video filters or burn subtitles — video will automatically encode via CPU (libx264) unless you pick another encoder."
-                });
+                txt_w.set_text(
+                    t("ℹ️ تنبيه: وضع (copy) لا يدعم تطبيق فلاتر الفيديو أو حرق الترجمة — سيتم الترميز تلقائياً عبر المعالج (libx264) ما لم تختر ترميزاً آخر.", "ℹ️ Notice: (copy) mode cannot apply video filters or burn subtitles — video will automatically encode via CPU (libx264) unless you pick another encoder.", "ℹ️ 提示：(copy) 模式无法应用视频滤镜或压制字幕 — 除非选择其他编码器，否则视频将自动通过 CPU (libx264) 重新编码。", "ℹ️ 提示：(copy) 模式無法套用影片濾鏡或壓制字幕 — 除非選擇其他編碼器，否則影片將自動透過 CPU (libx264) 重新編碼。")
+                );
                 box_w.set_visible(true);
             } else if (is_known_hw_encoder(vc_txt) || vc_txt == "libsvtav1") && px_sel == 2 {
-                txt_w.set_text(if is_ar {
-                    "⚠️ الترميز المختار (كرت الشاشة أو libsvtav1) يدعم حتى 10-bit فقط ولا يدعم 12-bit — اختر 10-bit أو استخدم (libx265 / libaom-av1) لـ 12-bit."
-                } else {
-                    "⚠️ The selected encoder (GPU or libsvtav1) supports up to 10-bit only (no 12-bit) — choose 10-bit or use (libx265 / libaom-av1) for 12-bit."
-                });
+                txt_w.set_text(
+                    t("⚠️ الترميز المختار (كرت الشاشة أو libsvtav1) يدعم حتى 10-bit فقط ولا يدعم 12-bit — اختر 10-bit أو استخدم (libx265 / libaom-av1) لـ 12-bit.", "⚠️ The selected encoder (GPU or libsvtav1) supports up to 10-bit only (no 12-bit) — choose 10-bit or use (libx265 / libaom-av1) for 12-bit.", "⚠️ 所选编码器（GPU 或 libsvtav1）最高仅支持 10-bit（不支持 12-bit）— 请选择 10-bit，或改用 (libx265 / libaom-av1) 以使用 12-bit。", "⚠️ 所選編碼器（GPU 或 libsvtav1）最高僅支援 10-bit（不支援 12-bit）— 請選擇 10-bit，或改用 (libx265 / libaom-av1) 以使用 12-bit。")
+                );
                 box_w.set_visible(true);
             } else if is_known_hw_encoder(vc_txt) && want_hi_bit && !test_hw_10bit_works(vc_txt) {
                 let reason = if px_sel == 3 && src_10 {
-                    if is_ar {
-                        format!("⚠️ الفيديو المصدر 10-bit، لكن ترميز العتاد ({}) لا يدعم 10-bit على هذا الجهاز — سيتم الإخراج بـ 8-bit؛ اختر (libx265 / libsvtav1) للحفاظ على 10-bit الأصلية.", vc_txt)
-                    } else {
-                        format!("⚠️ Source video is 10-bit, but hardware encoder ({}) does not support 10-bit here — output will be 8-bit; choose (libx265 / libsvtav1) to preserve 10-bit.", vc_txt)
-                    }
-                } else if is_ar {
-                    format!("⚠️ ترميز العتاد ({}) لا يدعم عمق الألوان 10-bit على هذا الجهاز — سيتم الإخراج بـ 8-bit؛ اختر (libx265 / libsvtav1) للحصول على 10-bit.", vc_txt)
+                    
+                        tf!("⚠️ الفيديو المصدر 10-bit، لكن ترميز العتاد ({}) لا يدعم 10-bit على هذا الجهاز — سيتم الإخراج بـ 8-bit؛ اختر (libx265 / libsvtav1) للحفاظ على 10-bit الأصلية.", "⚠️ Source video is 10-bit, but hardware encoder ({}) does not support 10-bit here — output will be 8-bit; choose (libx265 / libsvtav1) to preserve 10-bit.", "⚠️ 源视频为 10-bit，但硬件编码器 ({}) 此处不支持 10-bit — 输出将为 8-bit；如需保留 10-bit 请选择 (libx265 / libsvtav1)。", "⚠️ 來源影片為 10-bit，但硬體編碼器 ({}) 此處不支援 10-bit — 輸出將為 8-bit；如需保留 10-bit 請選擇 (libx265 / libsvtav1)。", vc_txt)
+                    
                 } else {
-                    format!("⚠️ Hardware encoder ({}) does not support 10-bit color depth here — output will be 8-bit; choose (libx265 / libsvtav1) for 10-bit.", vc_txt)
+                    tf!("⚠️ ترميز العتاد ({}) لا يدعم عمق الألوان 10-bit على هذا الجهاز — سيتم الإخراج بـ 8-bit؛ اختر (libx265 / libsvtav1) للحصول على 10-bit.", "⚠️ Hardware encoder ({}) does not support 10-bit color depth here — output will be 8-bit; choose (libx265 / libsvtav1) for 10-bit.", "⚠️ 硬件编码器 ({}) 此处不支持 10-bit 色深 — 输出将为 8-bit；如需 10-bit 请选择 (libx265 / libsvtav1)。", "⚠️ 硬體編碼器 ({}) 此處不支援 10-bit 色深 — 輸出將為 8-bit；如需 10-bit 請選擇 (libx265 / libsvtav1)。", vc_txt)
                 };
                 txt_w.set_text(&reason);
                 box_w.set_visible(true);
             } else if ch_sel > 0 && !test_hw_chroma_works(vc_txt, ch_sel) {
-                txt_w.set_text(if is_ar {
-                    "⚠️ الترميز المختار لا يدعم 4:2:2 أو 4:4:4 على هذا العتاد؛ اختر (libx265 / libx264 / libaom-av1) أو Intel QSV للحصول على 4:2:2 أو 4:4:4."
-                } else {
-                    "⚠️ The selected encoder does not support 4:2:2 or 4:4:4 here; choose (libx265 / libx264 / libaom-av1) or Intel QSV for 4:2:2 or 4:4:4."
-                });
+                txt_w.set_text(
+                    t("⚠️ الترميز المختار لا يدعم 4:2:2 أو 4:4:4 على هذا العتاد؛ اختر (libx265 / libx264 / libaom-av1) أو Intel QSV للحصول على 4:2:2 أو 4:4:4.", "⚠️ The selected encoder does not support 4:2:2 or 4:4:4 here; choose (libx265 / libx264 / libaom-av1) or Intel QSV for 4:2:2 or 4:4:4.", "⚠️ 当前所选编码器不支持 4:2:2 或 4:4:4；如需 4:2:2 或 4:4:4，请选择 (libx265 / libx264 / libaom-av1) 或 Intel QSV。", "⚠️ 目前所選編碼器不支援 4:2:2 或 4:4:4；如需 4:2:2 或 4:4:4，請選擇 (libx265 / libx264 / libaom-av1) 或 Intel QSV。")
+                );
                 box_w.set_visible(true);
             } else {
                 box_w.set_visible(false);
@@ -5099,7 +4932,7 @@ fn build_ui(app: &adw::Application) {
             let lf_g = rgb264_fmt_lbl.clone();
             let cache = tested_audio_encs.clone();
             Rc::new(move || {
-                let is_ar = is_arabic_system();
+                let is_ar = is_rtl();
                 let fmt = get_dropdown_text(&fmt_d, "mp4");
                 let vid_full = get_dropdown_text(&vid_d, "copy");
                 let codec_full = get_dropdown_text(&aud_d, "copy");
@@ -5140,11 +4973,9 @@ fn build_ui(app: &adw::Application) {
                     if ok {
                         warn_l.set_visible(false);
                     } else {
-                        warn_l.set_text(if is_ar {
-                            "⚠️ تنبيه العتاد/النظام: هذا الترميز غير مدعوم على عتاد أو نسخة FFmpeg الحالية — يُنصح باختيار aac أو libopus أو flac."
-                        } else {
-                            "⚠️ Hardware/System Warning: This encoder is not supported on your current hardware/FFmpeg build — try aac, libopus, or flac."
-                        });
+                        warn_l.set_text(
+                            t("⚠️ تنبيه العتاد/النظام: هذا الترميز غير مدعوم على عتاد أو نسخة FFmpeg الحالية — يُنصح باختيار aac أو libopus أو flac.", "⚠️ Hardware/System Warning: This encoder is not supported on your current hardware/FFmpeg build — try aac, libopus, or flac.", "⚠️ 硬件/系统警告：当前硬件或 FFmpeg 构建不支持此编码器 — 请尝试 aac、libopus 或 flac。", "⚠️ 硬體/系統警告：目前硬體或 FFmpeg 組建不支援此編碼器 — 請嘗試 aac、libopus 或 flac。")
+                        );
                         warn_l.set_visible(true);
                     }
                     return;
@@ -5171,11 +5002,9 @@ fn build_ui(app: &adw::Application) {
                             let cur_raw = cur_full.split(" (").next().unwrap_or(&cur_full).trim();
                             let cur_c = if cur_raw == "opus" { "libopus" } else { cur_raw };
                             if cur_c == c_done && !ok {
-                                warn_l2.set_text(if is_arabic_system() {
-                                    "⚠️ تنبيه العتاد/النظام: هذا الترميز غير مدعوم على عتاد أو نسخة FFmpeg الحالية — يُنصح باختيار aac أو libopus أو flac."
-                                } else {
-                                    "⚠️ Hardware/System Warning: This encoder is not supported on your current hardware/FFmpeg build — try aac, libopus, or flac."
-                                });
+                                warn_l2.set_text(
+                                    t("⚠️ تنبيه العتاد/النظام: هذا الترميز غير مدعوم على عتاد أو نسخة FFmpeg الحالية — يُنصح باختيار aac أو libopus أو flac.", "⚠️ Hardware/System Warning: This encoder is not supported on your current hardware/FFmpeg build — try aac, libopus, or flac.", "⚠️ 硬件/系统警告：当前硬件或 FFmpeg 构建不支持此编码器 — 请尝试 aac、libopus 或 flac。", "⚠️ 硬體/系統警告：目前硬體或 FFmpeg 組建不支援此編碼器 — 請嘗試 aac、libopus 或 flac。")
+                                );
                                 warn_l2.set_visible(true);
                             }
                             glib::ControlFlow::Break
@@ -5227,14 +5056,15 @@ fn build_ui(app: &adw::Application) {
         let sc_fn = scan_tracks_fn.clone();
         let rp = refresh_preview.clone();
         move |p_str: String| {
-            file_lbl.set_text(&format!("{}: {}", if is_ar { "المصدر" } else { "Source" }, p_str));
+            file_lbl.set_text(&format!("{}: {}",  t("المصدر", "Source", "来源", "來源") , p_str));
             let mut out_lines = Vec::new();
             if let Ok(meta) = std::fs::metadata(&p_str) {
                 let mb = meta.len() as f64 / 1048576.0;
-                if is_ar {
-                    out_lines.push(format!("<b>الحجم:</b> \u{2066}{:.1} MB\u{2069}", mb));
-                } else {
-                    out_lines.push(format!("<b>Size:</b> {:.1} MB", mb));
+                match current_lang() {
+                    Lang::Ar => out_lines.push(format!("<b>الحجم:</b> \u{2066}{:.1} MB\u{2069}", mb)),
+                    Lang::ZhCn => out_lines.push(format!("<b>大小：</b>{:.1} MB", mb)),
+                    Lang::ZhTw => out_lines.push(format!("<b>大小：</b>{:.1} MB", mb)),
+                    Lang::En => out_lines.push(format!("<b>Size:</b> {:.1} MB", mb)),
                 }
             }
             if let Ok(o) = new_std_cmd("ffprobe").args(["-v","error","-show_entries","format=duration:stream=index,codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels,bit_rate:stream_tags=language,title","-of","default=noprint_wrappers=1",&p_str]).output() {
@@ -5243,10 +5073,11 @@ fn build_ui(app: &adw::Application) {
                     if let Some((k, v)) = ln.split_once('=') {
                         if k == "duration" {
                             if let Ok(d) = v.parse::<f64>() {
-                                if is_ar {
-                                    out_lines.push(format!("⌛ <b>المدة:</b> \u{2066}{:02}:{:02}\u{2069}", (d as u64)/60, (d as u64)%60));
-                                } else {
-                                    out_lines.push(format!("⌛ <b>Duration:</b> {:02}:{:02}", (d as u64)/60, (d as u64)%60));
+                                match current_lang() {
+                                    Lang::Ar => out_lines.push(format!("⌛ <b>المدة:</b> \u{2066}{:02}:{:02}\u{2069}", (d as u64)/60, (d as u64)%60)),
+                                    Lang::ZhCn => out_lines.push(format!("⌛ <b>时长：</b>{:02}:{:02}", (d as u64)/60, (d as u64)%60)),
+                                    Lang::ZhTw => out_lines.push(format!("⌛ <b>長度：</b>{:02}:{:02}", (d as u64)/60, (d as u64)%60)),
+                                    Lang::En => out_lines.push(format!("⌛ <b>Duration:</b> {:02}:{:02}", (d as u64)/60, (d as u64)%60)),
                                 }
                             }
                         }
@@ -5263,20 +5094,24 @@ fn build_ui(app: &adw::Application) {
                         let w = st.get("width").cloned().unwrap_or_default(); let h = st.get("height").cloned().unwrap_or_default();
                         let mut fps_s = String::new();
                         if let Some((n, d)) = st.get("r_frame_rate").and_then(|x| x.split_once('/')) { if let (Ok(nf), Ok(df)) = (n.parse::<f64>(), d.parse::<f64>()) { if df > 0.0 { fps_s = format!(" | {:.2} fps", nf/df); } } }
-                        if is_ar {
-                            out_lines.push(format!("\n🎬 <b>الفيديو:</b>\n   \u{200F}\u{2066}{} | {}×{}{}\u{2069}", cd, w, h, fps_s));
-                        } else {
-                            out_lines.push(format!("\n🎬 <b>Video:</b>\n   {} | {}×{}{}", cd, w, h, fps_s));
+                        match current_lang() {
+                            Lang::Ar => out_lines.push(format!("\n🎬 <b>الفيديو:</b>\n   \u{200F}\u{2066}{} | {}×{}{}\u{2069}", cd, w, h, fps_s)),
+                            Lang::ZhCn => out_lines.push(format!("\n🎬 <b>视频：</b>\n   {} | {}×{}{}", cd, w, h, fps_s)),
+                            Lang::ZhTw => out_lines.push(format!("\n🎬 <b>影片：</b>\n   {} | {}×{}{}", cd, w, h, fps_s)),
+                            Lang::En => out_lines.push(format!("\n🎬 <b>Video:</b>\n   {} | {}×{}{}", cd, w, h, fps_s)),
                         }
                     } else if tp == "audio" {
                         let lg = st.get("TAG:language").cloned().unwrap_or_default(); let sr = st.get("sample_rate").cloned().unwrap_or_default();
                         let ch = st.get("channels").cloned().unwrap_or_default();
                         let br = st.get("bit_rate").and_then(|x| x.parse::<u64>().ok()).map(|b| format!(" | {} kbps", b / 1000)).unwrap_or_default();
-                        if is_ar {
-                            let lg_tag = if lg.is_empty() { String::new() } else { format!(" (\u{2066}{}\u{2069})", lg) };
-                            out_lines.push(format!("\n🔊 <b>الصوت{}:</b>\n   \u{200F}\u{2066}{} | {} Hz | {} ch{}\u{2069}", lg_tag, cd, sr, ch, br));
-                        } else {
-                            out_lines.push(format!("\n🔊 <b>Audio ({}):</b>\n   {} | {} Hz | {} ch{}", lg, cd, sr, ch, br));
+                        match current_lang() {
+                            Lang::Ar => {
+                                let lg_tag = if lg.is_empty() { String::new() } else { format!(" (\u{2066}{}\u{2069})", lg) };
+                                out_lines.push(format!("\n🔊 <b>الصوت{}:</b>\n   \u{200F}\u{2066}{} | {} Hz | {} ch{}\u{2069}", lg_tag, cd, sr, ch, br));
+                            }
+                            Lang::ZhCn => out_lines.push(format!("\n🔊 <b>音频（{}）：</b>\n   {} | {} Hz | {} ch{}", lg, cd, sr, ch, br)),
+                            Lang::ZhTw => out_lines.push(format!("\n🔊 <b>音訊（{}）：</b>\n   {} | {} Hz | {} ch{}", lg, cd, sr, ch, br)),
+                            Lang::En => out_lines.push(format!("\n🔊 <b>Audio ({}):</b>\n   {} | {} Hz | {} ch{}", lg, cd, sr, ch, br)),
                         }
                     } else if tp == "subtitle" {
                         let lg = st.get("TAG:language").cloned().unwrap_or_else(|| "und".into()); let ti = st.get("TAG:title").cloned().unwrap_or_default();
@@ -5284,15 +5119,16 @@ fn build_ui(app: &adw::Application) {
                     }
                 }
                 if !subs.is_empty() {
-                    if is_ar {
-                        out_lines.push(format!("\n💬 <b>الترجمات ({}):</b>", subs.len()));
-                    } else {
-                        out_lines.push(format!("\n💬 <b>Subtitles ({}):</b>", subs.len()));
+                    match current_lang() {
+                        Lang::Ar => out_lines.push(format!("\n💬 <b>الترجمات ({}):</b>", subs.len())),
+                        Lang::ZhCn => out_lines.push(format!("\n💬 <b>字幕（{}）：</b>", subs.len())),
+                        Lang::ZhTw => out_lines.push(format!("\n💬 <b>字幕（{}）：</b>", subs.len())),
+                        Lang::En => out_lines.push(format!("\n💬 <b>Subtitles ({}):</b>", subs.len())),
                     }
-                    for sb in subs { out_lines.push(format!("   {}{}", if is_ar { "\u{200F}" } else { "" }, sb)); }
+                    for sb in subs { out_lines.push(format!("   {}{}",  t("\u{200F}", "", "", "") , sb)); }
                 }
             }
-            info_lbl.set_direction(if is_ar { gtk::TextDirection::Rtl } else { gtk::TextDirection::Ltr });
+            info_lbl.set_direction(if is_rtl() { gtk::TextDirection::Rtl } else { gtk::TextDirection::Ltr });
             info_lbl.set_hexpand(true);
             info_lbl.set_xalign(0.0);
             info_lbl.set_halign(gtk::Align::Fill);
@@ -5305,7 +5141,7 @@ fn build_ui(app: &adw::Application) {
             let vpath_owned = p_str.clone();
             let pbox_c = pbox.clone();
             while let Some(c) = pbox_c.first_child() { pbox_c.remove(&c); }
-            let loading = Label::new(Some(if is_ar { "⏳ جاري استخراج لقطات المعاينة..." } else { "⏳ Generating preview frames..." }));
+            let loading = Label::new(Some( t("⏳ جاري استخراج لقطات المعاينة...", "⏳ Generating preview frames...", "⏳ 正在生成预览帧...", "⏳ 正在產生預覽影格...") ));
             loading.set_vexpand(true);
             pbox_c.append(&loading);
             let (tx, rx) = std::sync::mpsc::channel::<Vec<PathBuf>>();
@@ -5316,7 +5152,7 @@ fn build_ui(app: &adw::Application) {
                         let imgs: Vec<PathBuf> = imgs.into_iter().filter(|p| std::fs::metadata(p).map(|m| m.len() > 256).unwrap_or(false)).collect();
                         while let Some(c) = pbox_c.first_child() { pbox_c.remove(&c); }
                         if imgs.is_empty() {
-                            let no_img = Label::new(Some(if is_ar { "ملف صوتي أو بدون إطارات" } else { "Audio or no frames" }));
+                            let no_img = Label::new(Some( t("ملف صوتي أو بدون إطارات", "Audio or no frames", "音频或无帧", "音訊或無影格") ));
                             no_img.set_vexpand(true);
                             pbox_c.append(&no_img);
                         } else {
@@ -5382,17 +5218,13 @@ fn build_ui(app: &adw::Application) {
                     let fname = std::path::Path::new(p).file_name().and_then(|n| n.to_str()).unwrap_or(p);
                     format!("{}. {}", idx + 1, gtk::glib::markup_escape_text(fname))
                 }).collect();
-                flbl.set_text(&if is_ar {
-                    format!("📦 وضع التحويل المتعدد ({} ملفات محددة)", total)
-                } else {
-                    format!("📦 Batch Queue Mode ({} files selected)", total)
-                });
+                flbl.set_text(&
+                    tf!("📦 وضع التحويل المتعدد ({} ملفات محددة)", "📦 Batch Queue Mode ({} files selected)", "📦 批量队列模式（已选 {} 个文件）", "📦 批次佇列模式（已選 {} 個檔案）", total)
+                );
                 let prev_markup = ilbl.label().to_string();
-                let list_hdr = if is_ar {
-                    format!("<b>📦 قائمة الملفات ({}):</b>", total)
-                } else {
-                    format!("<b>📦 Batch Queue ({} files):</b>", total)
-                };
+                let list_hdr = 
+                    tf!("<b>📦 قائمة الملفات ({}):</b>", "<b>📦 Batch Queue ({} files):</b>", "<b>📦 批量队列（{} 个文件）：</b>", "<b>📦 批次佇列（{} 個檔案）：</b>", total)
+                ;
                 ilbl.set_markup(&format!("<span size='large'>{}</span>\n{}\n{}", list_hdr, names.join("\n"), prev_markup));
             }
         }
@@ -5430,7 +5262,7 @@ fn build_ui(app: &adw::Application) {
     out_pick_dir_btn.connect_clicked(move |_| {
         if let Some(win) = win_out_dir.upgrade() {
             let dialog = FileDialog::builder()
-                .title(if is_arabic_system() { "اختر مجلد الحفظ" } else { "Select Output Folder" })
+                .title( t("اختر مجلد الحفظ", "Select Output Folder", "选择输出文件夹", "選擇輸出資料夾") )
                 .build();
             let en = out_en_pick.clone();
             dialog.select_folder(Some(&win), gio::Cancellable::NONE, move |res| {
@@ -5451,7 +5283,7 @@ fn build_ui(app: &adw::Application) {
     let apply_btn = apply_selected_paths.clone();
     select_btn.connect_clicked(move |_| {
         if let Some(win) = window_weak.upgrade() {
-            let dialog = FileDialog::builder().title((if is_arabic_system() { "اختر ملفاً أو عدة ملفات" } else { "Select One or Multiple Media Files" })).build();
+            let dialog = FileDialog::builder().title(( t("اختر ملفاً أو عدة ملفات", "Select One or Multiple Media Files", "选择一个或多个媒体文件", "選擇一個或多個媒體檔案") )).build();
             let setter = apply_btn.clone();
             dialog.open_multiple(Some(&win), gio::Cancellable::NONE, move |res| {
                 if let Ok(list_model) = res {
@@ -5474,9 +5306,9 @@ fn build_ui(app: &adw::Application) {
     build_cmd_btn.connect_clicked(move |_| {
         if let Some(args) = b_args_c() {
             cmd_en_c.set_text(&format_cmd_preview(&args));
-            st_lbl_c.set_text((if is_arabic_system() { "تم تحديث الأمر من الحقول." } else { "Command refreshed from fields." }));
+            st_lbl_c.set_text(( t("تم تحديث الأمر من الحقول.", "Command refreshed from fields.", "已根据各选项刷新命令。", "已依各選項重新整理指令。") ));
         } else {
-            st_lbl_c.set_text((if is_arabic_system() { "⚠️ اختر ملف مصدر أولاً!" } else { "⚠️ Please select a source file first!" }));
+            st_lbl_c.set_text(( t("⚠️ اختر ملف مصدر أولاً!", "⚠️ Please select a source file first!", "⚠️ 请先选择源文件！", "⚠️ 請先選擇來源檔案！") ));
         }
     });
 
@@ -5495,7 +5327,7 @@ fn build_ui(app: &adw::Application) {
             if let Some(ref mut child) = *guard {
                 use std::io::Write;
                 if let Some(ref mut stdin) = child.stdin { let _ = stdin.write_all(b"q\n"); let _ = stdin.flush(); } else { let _ = child.kill(); }
-                st_lbl_cancel.set_text((if is_arabic_system() { "تم إيقاف التحويل." } else { "Encoding cancelled." }));
+                st_lbl_cancel.set_text(( t("تم إيقاف التحويل.", "Encoding cancelled.", "已取消编码。", "已取消編碼。") ));
             }
         }
     });
@@ -5547,8 +5379,8 @@ fn build_ui(app: &adw::Application) {
                     while let Ok((done, tot, canc)) = rx.try_recv() {
                         if canc || done >= tot {
                             cb_u.set_sensitive(true); xb_u.set_sensitive(false); xb_u.remove_css_class("destructive-action");
-                            if canc { pb_u.set_fraction(0.0); st_u.set_text(if is_arabic_system() { "تم إيقاف تحويل مجلد الصور." } else { "Batch image conversion cancelled." }); }
-                            else { pb_u.set_fraction(1.0); st_u.set_text(&format!("✅ {} ({}/{})", if is_arabic_system() { "اكتمل تحويل مجلد الصور!" } else { "Batch images completed!" }, done, tot)); }
+                            if canc { pb_u.set_fraction(0.0); st_u.set_text( t("تم إيقاف تحويل مجلد الصور.", "Batch image conversion cancelled.", "已取消批量图片转换。", "已取消批次圖片轉換。") ); }
+                            else { pb_u.set_fraction(1.0); st_u.set_text(&format!("✅ {} ({}/{})",  t("اكتمل تحويل مجلد الصور!", "Batch images completed!", "批量图片转换完成！", "批次圖片轉換完成！") , done, tot)); }
                             return glib::ControlFlow::Break;
                         }
                         let f = done as f64 / tot.max(1) as f64; pb_u.set_fraction(f); pb_u.set_text(Some(&format!("{:.0}%", f * 100.0)));
@@ -5584,7 +5416,7 @@ fn build_ui(app: &adw::Application) {
                     a
                 }
                 None => {
-                    st_lbl_r.set_text((if is_arabic_system() { "⚠️ اختر ملف مصدر أولاً!" } else { "⚠️ Please select a source file first!" }));
+                    st_lbl_r.set_text(( t("⚠️ اختر ملف مصدر أولاً!", "⚠️ Please select a source file first!", "⚠️ 请先选择源文件！", "⚠️ 請先選擇來源檔案！") ));
                     return;
                 }
             }
@@ -5621,7 +5453,7 @@ fn build_ui(app: &adw::Application) {
             .unwrap_or(24.0);
 
         p_bar_r.set_fraction(0.0);
-        st_lbl_r.set_text((if is_arabic_system() { "⏳ جاري المعالجة..." } else { "⏳ Processing..." }));
+        st_lbl_r.set_text(( t("⏳ جاري المعالجة...", "⏳ Processing...", "⏳ 正在处理...", "⏳ 正在處理...") ));
         c_btn_r.set_sensitive(false);
         x_btn_r.set_sensitive(true);
 
@@ -5641,7 +5473,7 @@ fn build_ui(app: &adw::Application) {
                 Ok(c) => c,
                 Err(e) => {
                     cleanup_ffstudio_temp_files();
-                    let _ = tx.send(ProgressMsg::Done(Err(format!("{}: {}", if is_arabic_system() { "فشل التشغيل" } else { "Launch failed" }, e))));
+                    let _ = tx.send(ProgressMsg::Done(Err(format!("{}: {}",  t("فشل التشغيل", "Launch failed", "启动失败", "啟動失敗") , e))));
                     return;
                 }
             };
@@ -5713,18 +5545,14 @@ fn build_ui(app: &adw::Application) {
                             let sp_txt = if cur_speed.is_empty() { String::new() } else { format!(" | {}", cur_speed) };
                             if total_dur > 0.0 {
                                 let ratio = (cur / total_dur).clamp(0.0, 1.0);
-                                let msg = if is_arabic_system() {
-                                    format!("التقدم: {:.1}% (\u{2066}{:02}:{:02} / {:02}:{:02}\u{2069}){}", ratio * 100.0, (cur as u64)/60, (cur as u64)%60, (total_dur as u64)/60, (total_dur as u64)%60, sp_txt)
-                                } else {
-                                    format!("Progress: {:.1}% ({:02}:{:02} / {:02}:{:02}){}", ratio * 100.0, (cur as u64)/60, (cur as u64)%60, (total_dur as u64)/60, (total_dur as u64)%60, sp_txt)
-                                };
+                                let msg = 
+                                    tf!("التقدم: {:.1}% (\u{2066}{:02}:{:02} / {:02}:{:02}\u{2069}){}", "Progress: {:.1}% ({:02}:{:02} / {:02}:{:02}){}", "进度：{:.1}% ({:02}:{:02} / {:02}:{:02}){}", "進度：{:.1}% ({:02}:{:02} / {:02}:{:02}){}", ratio * 100.0, (cur as u64)/60, (cur as u64)%60, (total_dur as u64)/60, (total_dur as u64)%60, sp_txt)
+                                ;
                                 let _ = tx.send(ProgressMsg::Progress(ratio, msg));
                             } else {
-                                let msg = if is_arabic_system() {
-                                    format!("جاري المعالجة: {:02}:{:02}{}", (cur as u64)/60, (cur as u64)%60, sp_txt)
-                                } else {
-                                    format!("Encoding: {:02}:{:02}{}", (cur as u64)/60, (cur as u64)%60, sp_txt)
-                                };
+                                let msg = 
+                                    tf!("جاري المعالجة: {:02}:{:02}{}", "Encoding: {:02}:{:02}{}", "编码中：{:02}:{:02}{}", "編碼中：{:02}:{:02}{}", (cur as u64)/60, (cur as u64)%60, sp_txt)
+                                ;
                                 let _ = tx.send(ProgressMsg::Progress(0.0, msg));
                             }
                         }
@@ -5742,16 +5570,16 @@ fn build_ui(app: &adw::Application) {
 
             match wait_res {
                 Some(Ok(status)) if status.success() || (!wc_thread.load(std::sync::atomic::Ordering::SeqCst) && err_str.contains("muxing overhead:")) => {
-                    let msg = if wc_thread.load(std::sync::atomic::Ordering::SeqCst) { if is_arabic_system() { "تم إيقاف التحويل (Exiting normally, received 'q') — تم حفظ الجزء المحوّل بنجاح." } else { "Exiting normally, received quit ('q') — Partial output saved cleanly." } } else if is_arabic_system() { "✅ اكتمل التحويل بنجاح!" } else { "✅ Encoding completed successfully!" }; let _ = tx.send(ProgressMsg::Done(Ok(msg.to_string())));
+                    let msg = if wc_thread.load(std::sync::atomic::Ordering::SeqCst) {  t("تم إيقاف التحويل (Exiting normally, received 'q') — تم حفظ الجزء المحوّل بنجاح.", "Exiting normally, received quit ('q') — Partial output saved cleanly.", "正常退出，收到退出指令 ('q') — 已妥善保存部分输出。", "正常退出，收到結束指令 ('q') — 已妥善儲存部分輸出。")  } else { t("✅ اكتمل التحويل بنجاح!", "✅ Encoding completed successfully!", "✅ 编码成功完成！", "✅ 編碼成功完成！") } ; let _ = tx.send(ProgressMsg::Done(Ok(msg.to_string())));
                 }
                 Some(Ok(_)) => {
                     let last: Vec<&str> = err_str.lines().rev().take(4).collect();
                     let joined = last.into_iter().rev().collect::<Vec<&str>>().join("
 ");
-                    let _ = tx.send(ProgressMsg::Done(Err(format!("{}\n{}", if is_arabic_system() { "[X] توقف أو خطأ:" } else { "[X] Stopped or Error:" }, joined))));
+                    let _ = tx.send(ProgressMsg::Done(Err(format!("{}\n{}",  t("[X] توقف أو خطأ:", "[X] Stopped or Error:", "[X] 已停止或出错：", "[X] 已停止或發生錯誤：") , joined))));
                 }
                 _ => {
-                    let _ = tx.send(ProgressMsg::Done(Err((if is_arabic_system() { "[X] تعذر إتمام العملية." } else { "[X] Operation failed." }).to_string())));
+                    let _ = tx.send(ProgressMsg::Done(Err(( t("[X] تعذر إتمام العملية.", "[X] Operation failed.", "[X] 操作失败。", "[X] 操作失敗。") ).to_string())));
                 }
             }
         });
@@ -5808,11 +5636,9 @@ fn build_ui(app: &adw::Application) {
                                     pb.set_text(Some("100%"));
                                     if let Some((_, bt)) = cur_batch {
                                         if !wc_done.load(std::sync::atomic::Ordering::SeqCst) {
-                                            sl.set_text(&if is_arabic_system() {
-                                                format!("✅ [{}/{}] اكتمل تحويل جميع الملفات بنجاح!", bt, bt)
-                                            } else {
-                                                format!("✅ [{}/{}] All {} files encoded successfully!", bt, bt, bt)
-                                            });
+                                            sl.set_text(&
+                                                tf!("✅ [{}/{}] اكتمل تحويل جميع الملفات ({}) بنجاح!", "✅ [{}/{}] All {} files encoded successfully!", "✅ [{}/{}] 全部 {} 个文件编码成功！", "✅ [{}/{}] 全部 {} 個檔案編碼成功！", bt, bt, bt)
+                                            );
                                         } else {
                                             sl.set_text(&ok);
                                         }

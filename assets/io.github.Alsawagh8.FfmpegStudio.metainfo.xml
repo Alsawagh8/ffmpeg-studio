@@ -3,8 +3,12 @@
   <id>io.github.Alsawagh8.FfmpegStudio</id>
   <name>FFmpeg Studio</name>
   <name xml:lang="ar">استوديو FFmpeg</name>
+  <name xml:lang="zh_CN">FFmpeg 工作室</name>
+  <name xml:lang="zh_TW">FFmpeg 工作室</name>
   <summary>Modern, fast native GUI for FFmpeg built with Rust and GTK4</summary>
   <summary xml:lang="ar">واجهة رسومية حديثة وسريعة لأداة FFmpeg مبنية بلغة Rust و GTK4</summary>
+  <summary xml:lang="zh_CN">使用 Rust 与 GTK4 构建的现代化、快速 FFmpeg 原生图形界面</summary>
+  <summary xml:lang="zh_TW">使用 Rust 與 GTK4 建構的現代化、快速 FFmpeg 原生圖形介面</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <developer id="io.github.alsawagh8.dev">
@@ -25,7 +29,7 @@
     </screenshot>
   </screenshots>
   <releases>
-    <release version="0.6.2" date="2026-12-31">
+    <release version="0.6.3" date="2026-12-31">
       <description>
         <p>v0.6.2 improves Vulkan Video filter pipelines (libplacebo HDR-to-SDR tonemapping with format=nv12,hwupload), cleans up temporary folder removal in install.sh, and updates packaging metadata and release links.</p>
       </description>

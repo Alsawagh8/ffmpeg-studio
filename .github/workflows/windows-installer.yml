@@ -22,9 +22,14 @@ jobs:
             mingw-w64-ucrt-x86_64-toolchain
             mingw-w64-ucrt-x86_64-rust
             mingw-w64-ucrt-x86_64-cargo-c
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-pkgconf
-            mingw-w64-ucrt-x86_64-nasm
-            mingw-w64-ucrt-x86_64-yasm
+            mingw-w64-ucrt-x86_64-shaderc
+            mingw-w64-ucrt-x86_64-spirv-cross
+            mingw-w64-ucrt-x86_64-vulkan-loader
+            mingw-w64-ucrt-x86_64-vulkan-headers
+            mingw-w64-ucrt-x86_64-lcms2
             mingw-w64-ucrt-x86_64-gtk4
             mingw-w64-ucrt-x86_64-libadwaita
             mingw-w64-ucrt-x86_64-ffmpeg
@@ -33,60 +38,41 @@ jobs:
             mingw-w64-ucrt-x86_64-python-pillow
             mingw-w64-ucrt-x86_64-ntldd
 
-      - name: Cache Custom FFmpeg with libdovi
-        id: cache-ffmpeg-dovi
+      - name: Cache libdovi & libplacebo
+        id: cache-dovi-placebo
         uses: actions/cache@v4
         with:
-          path: custom-ffmpeg-dovi
-          key: ucrt64-ffmpeg-libdovi-v1
+          path: custom-dovi-placebo
+          key: ucrt64-libdovi-libplacebo-v1
 
-      - name: Build libdovi & Custom FFmpeg (if not cached)
-        if: steps.cache-ffmpeg-dovi.outputs.cache-hit != 'true'
+      - name: Build libdovi & libplacebo with Dolby Vision Support
+        if: steps.cache-dovi-placebo.outputs.cache-hit != 'true'
         shell: msys2 {0}
         run: |
           export PATH="/ucrt64/bin:$PATH"
           ORIG_DIR="$PWD"
-          mkdir -p /tmp/dovi-build "$ORIG_DIR/custom-ffmpeg-dovi/bin"
+          mkdir -p /tmp/dovi-build "$ORIG_DIR/custom-dovi-placebo"
           cd /tmp/dovi-build
 
           git clone --depth 1 https://github.com/quietvoid/dovi_tool.git
           cd dovi_tool/dolby_vision
+          cargo cinstall --release --prefix="$ORIG_DIR/custom-dovi-placebo"
           cargo cinstall --release --prefix=/ucrt64
           cd /tmp/dovi-build
 
-          FFVER=$(ffmpeg -version | head -n1 | awk '{print $3}' | sed 's/-.*//')
-          if curl -fsSL "https://ffmpeg.org/releases/ffmpeg-${FFVER}.tar.xz" -o ffmpeg.tar.xz; then
-            tar -xf ffmpeg.tar.xz
-          else
-            curl -fsSL "https://ffmpeg.org/releases/ffmpeg-snapshot.tar.bz2" -o ffmpeg.tar.bz2
-            tar -xf ffmpeg.tar.bz2
-          fi
-          cd ffmpeg-*
+          git clone --depth 1 --recursive https://code.videolan.org/videolan/libplacebo.git
+          cd libplacebo
+          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:$PKG_CONFIG_PATH"
+          meson setup build --prefix="$ORIG_DIR/custom-dovi-placebo" --buildtype=release -Ddovi=enabled -Dlibdovi=enabled -Dvulkan=enabled -Dshaderc=enabled -Dlcms=enabled -Ddemos=false -Dtests=false
+          ninja -C build install
 
-          ./configure \
-            --prefix="$ORIG_DIR/custom-ffmpeg-dovi" \
-            --target-os=mingw32 --arch=x86_64 \
-            --enable-gpl --enable-version3 \
-            --disable-debug --disable-doc --disable-stripping \
-            --enable-shared --disable-static \
-            --enable-d3d11va --enable-d3d12va --enable-dxva2 \
-            --enable-amf --enable-nvenc --enable-libvpl --enable-vulkan \
-            --enable-libplacebo --enable-libdovi --enable-libzimg \
-            --enable-libdav1d --enable-libsvtav1 --enable-libaom --enable-librav1e \
-            --enable-libx264 --enable-libx265 --enable-libvpx --enable-libwebp \
-            --enable-libopus --enable-libvorbis --enable-libmp3lame \
-            --enable-libass --enable-libfreetype --enable-libharfbuzz --enable-libfribidi \
-            --enable-librsvg --enable-libxml2 --enable-iconv --enable-zlib \
-            --enable-whisper --enable-gnutls
-          make -j$(nproc)
-          make install
-
-      - name: Install Custom libdovi FFmpeg into MSYS2 UCRT64
+      - name: Install libdovi & libplacebo into MSYS2 UCRT64
         shell: msys2 {0}
         run: |
-          cp -f custom-ffmpeg-dovi/bin/*.exe /ucrt64/bin/
-          cp -f custom-ffmpeg-dovi/bin/*.dll /ucrt64/bin/
-          /ucrt64/bin/ffmpeg.exe -version | grep -E "ffmpeg version|libdovi|libplacebo"
+          cp -rf custom-dovi-placebo/bin/* /ucrt64/bin/ 2>/dev/null || true
+          cp -rf custom-dovi-placebo/lib/* /ucrt64/lib/ 2>/dev/null || true
+          cp -rf custom-dovi-placebo/include/* /ucrt64/include/ 2>/dev/null || true
+          ls -lh /ucrt64/bin/*dovi* /ucrt64/bin/*placebo* || true
 
       - name: Generate Standard Windows ICO & Build Binary in MSYS2
         shell: msys2 {0}

@@ -1983,7 +1983,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.6.5")
+        .title("FFmpeg Studio v0.6.6")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -2031,7 +2031,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.6.5")
+                .version("0.6.6")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .translator_credits("简体中文 / 繁體中文: Cheungyung Ngai (cheungyungngai@gmail.com)\nالعربية: Alsawagh8")
@@ -2749,6 +2749,30 @@ fn build_ui(app: &adw::Application) {
             if show {
                 while let Some(ch) = atb.first_child() { atb.remove(&ch); }
                 atcs.borrow_mut().clear();
+                let aud_bar = Box::builder().orientation(Orientation::Horizontal).spacing(6).margin_bottom(4).build();
+                let aud_all_btn = Button::with_label( t("✅ كل التراكات", "✅ All Tracks", "✅ 全部轨道", "✅ 全部軌道") );
+                let aud_none_btn = Button::with_label( t("🚫 إلغاء الكل", "🚫 None", "🚫 无", "🚫 無") );
+                {
+                    let (atcs_a, lr_a, sup_a) = (atcs.clone(), lr.clone(), sup.clone());
+                    aud_all_btn.connect_clicked(move |_| {
+                        sup_a.set(true);
+                        for cb in atcs_a.borrow().iter() { cb.set_active(true); }
+                        sup_a.set(false);
+                        if let Some(ref f) = *lr_a.borrow() { f(); }
+                    });
+                }
+                {
+                    let (atcs_n, lr_n, sup_n) = (atcs.clone(), lr.clone(), sup.clone());
+                    aud_none_btn.connect_clicked(move |_| {
+                        sup_n.set(true);
+                        for cb in atcs_n.borrow().iter() { cb.set_active(false); }
+                        sup_n.set(false);
+                        if let Some(ref f) = *lr_n.borrow() { f(); }
+                    });
+                }
+                aud_bar.append(&aud_all_btn);
+                aud_bar.append(&aud_none_btn);
+                atb.append(&aud_bar);
                 if let Some(ref path) = *sel_f.borrow() {
                     let list = probe_audio_tracks(path, is_arabic_system());
                     for (i, atr) in list.iter().enumerate() {

@@ -5,3 +5,7 @@ demo.mp4
 /build-dir
 /.cargo
 *.flatpak
+/FFmpeg-Studio-Windows
+/FFmpeg-Studio-Windows-Portable.zip
+/icon_512.png
+/assets/ffmpeg-studio.ico

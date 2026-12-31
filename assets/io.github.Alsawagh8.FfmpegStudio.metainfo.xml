@@ -29,6 +29,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.6.5" date="2026-12-31">
+      <description>
+        <p>v0.6.5 fixes HDR-to-SDR zscale tone-mapping color metadata tagging, strips all HDR/Dolby Vision side-data metadata on SDR output, and bypasses d3d11va hwaccel on Windows AMF when libplacebo/tonemap filters are active.</p>
+      </description>
+    </release>
     <release version="0.6.4" date="2026-12-31">
       <description>
         <p>v0.6.4 completes Chinese (zh_CN/zh_TW) localization for the auto-aspect 1920 resolution presets.</p>

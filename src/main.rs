@@ -1716,8 +1716,8 @@ fn build_quick_presets_box(vf_entry: &Entry, pix_dd: &DropDown) -> Box {
             t("مساحة ألوان 4K UHD (BT.2020) -> colorspace=all=bt2020:iall=bt709:fast=1", "4K UHD Color Space (BT.2020) -> colorspace=all=bt2020:iall=bt709:fast=1", "4K UHD 色彩空间 (BT.2020) -> colorspace=all=bt2020:iall=bt709:fast=1", "4K UHD 色彩空間 (BT.2020) -> colorspace=all=bt2020:iall=bt709:fast=1"),
             t("تحويل دقيق إلى BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv", "Precision BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv", "精准 BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv", "精準 BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv"),
             t("تحويل إلى HDR10 القياسي (BT.2020 PQ الافتراضي) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100", "HDR10 Standard (BT.2020 PQ Default) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100", "HDR10 标准 (BT.2020 PQ 默认) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100", "HDR10 標準 (BT.2020 PQ 預設) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100"),
-            t("تحويل HDR إلى SDR طبيعي -> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL", "HDR to Natural SDR (Tonemap Hable) -> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL", "HDR 转自然 SDR（Hable 色调映射）-> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL", "HDR 轉自然 SDR（Hable 色調映射）-> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL"),
-            t("تحويل HDR إلى SDR عبر كرت الشاشة (Vulkan libplacebo) -> libplacebo=tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:apply_dolbyvision=0,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL", "HDR to SDR GPU Tone Mapping (Vulkan libplacebo) -> libplacebo=tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:apply_dolbyvision=0,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL", "HDR 转 SDR GPU 色调映射（Vulkan libplacebo）-> libplacebo=tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:apply_dolbyvision=0,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL", "HDR 轉 SDR GPU 色調映射（Vulkan libplacebo）-> libplacebo=tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:apply_dolbyvision=0,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL"),
+            t("تحويل HDR إلى SDR طبيعي -> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete", "HDR to Natural SDR (Tonemap Hable) -> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete", "HDR 转自然 SDR（Hable 色调映射）-> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete", "HDR 轉自然 SDR（Hable 色調映射）-> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete"),
+            t("تحويل HDR إلى SDR عبر كرت الشاشة (Vulkan libplacebo) -> libplacebo=tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:apply_dolbyvision=0,sidedata=mode=delete", "HDR to SDR GPU Tone Mapping (Vulkan libplacebo) -> libplacebo=tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:apply_dolbyvision=0,sidedata=mode=delete", "HDR 转 SDR GPU 色调映射（Vulkan libplacebo）-> libplacebo=tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:apply_dolbyvision=0,sidedata=mode=delete", "HDR 轉 SDR GPU 色調映射（Vulkan libplacebo）-> libplacebo=tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:apply_dolbyvision=0,sidedata=mode=delete"),
             t("نطاق لوني كامل (Full Range) -> scale=in_range=limited:out_range=full", "Full Color Range (0-255) -> scale=in_range=limited:out_range=full", "完整色域范围 (0-255) -> scale=in_range=limited:out_range=full", "完整色域範圍 (0-255) -> scale=in_range=limited:out_range=full"),
             t("زيادة تشبع الألوان والتباين -> eq=contrast=1.08:saturation=1.20:brightness=0.02", "Boost Saturation & Contrast -> eq=contrast=1.08:saturation=1.20:brightness=0.02", "增强饱和度与对比度 -> eq=contrast=1.08:saturation=1.20:brightness=0.02", "增強饱和度與對比 -> eq=contrast=1.08:saturation=1.20:brightness=0.02"),
             t("تعميق الأسود (Cinema Look) -> eq=gamma=0.95:contrast=1.12:saturation=1.15", "Deep Blacks (Cinema Look) -> eq=gamma=0.95:contrast=1.12:saturation=1.15", "深邃黑位（电影质感）-> eq=gamma=0.95:contrast=1.12:saturation=1.15", "深邃黑位（電影質感）-> eq=gamma=0.95:contrast=1.12:saturation=1.15"),
@@ -1983,7 +1983,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.6.4")
+        .title("FFmpeg Studio v0.6.5")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -2031,7 +2031,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.6.4")
+                .version("0.6.5")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .translator_credits("简体中文 / 繁體中文: Cheungyung Ngai (cheungyungngai@gmail.com)\nالعربية: Alsawagh8")
@@ -3573,7 +3573,7 @@ fn build_ui(app: &adw::Application) {
                     args.extend(["-hwaccel".to_string(), "qsv".to_string(), "-hwaccel_output_format".to_string(), qsv_out.to_string()]);
                 }
             } else if vc_pre.ends_with("_amf") && can_hw_decode_source(&input) && !eg.contains("-hwaccel") {
-                if cfg!(target_os = "windows") && !vf_en.text().contains("tonemap=") {
+                if cfg!(target_os = "windows") && !vf_en.text().contains("tonemap") && !vf_en.text().contains("libplacebo") {
                     args.extend(["-hwaccel".to_string(), "d3d11va".to_string()]);
                 }
             } else if is_cpu_enc && has_vulkan_gpu_filter(&vf_pre_text) && !eg.contains("-init_hw_device") {
@@ -3695,8 +3695,8 @@ fn build_ui(app: &adw::Application) {
                 let is_hw = is_known_hw_encoder(&vc);
                 let want_10bit = want_10bit_pre;
                 let vf_text = vf_en.text().to_string();
-                let is_hdr10_filter = vf_text.contains("smpte2084") && !vf_text.contains("tonemapping=");
-                let is_bt2020_filter = vf_text.contains("bt2020");
+                let is_hdr10_filter = vf_text.contains("smpte2084") && !vf_text.contains("tonemap");
+                let is_bt2020_filter = vf_text.contains("bt2020") && !vf_text.contains("tonemap");
                 if vf_text.contains("tonemap=") {
                     let tm_yuv = if want_10bit { "format=yuv420p10le" } else { "format=yuv420p" };
                     if let Some(vf_idx) = args.iter().position(|x| x == "-vf") {

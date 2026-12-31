@@ -25,6 +25,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.6.2" date="2026-12-31">
+      <description>
+        <p>v0.6.2 improves Vulkan Video filter pipelines (libplacebo HDR-to-SDR tonemapping with format=nv12,hwupload), cleans up temporary folder removal in install.sh, and updates packaging metadata and release links.</p>
+      </description>
+    </release>
     <release version="0.5.8" date="2026-12-07">
       <description>
         <p>v0.5.8 restores batch image folder previews and GPU selection for frame merging, adds Zero-Copy GPU acceleration and Intel QSV 4:4:4 support, and improves smart RAM management.</p>

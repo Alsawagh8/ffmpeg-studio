@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
-  <a href="https://://github.comAlsawagh8/ffmpeg-studio/releases/latest">
+  <a href="https://github.comffmpeg-studio/releases/latest">
     <img src="https://img.shields.io/github/v/release/Alsawagh8/ffmpeg-studio?style=for-the-badge&color=3584e4" alt="Latest Release">
   </a>
-  <a href="https://://github.comAlsawagh8/ffmpeg-studio/blob/main/LICENSE">
+  <a href="https://github.comffmpeg-studio/blob/main/LICENSE">
     <img src="https://img.shields.io/badge/License-GPL--3.0-green?style=for-the-badge" alt="License">
   </a>
   <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-blueviolet?style=for-the-badge" alt="Platform">
@@ -56,7 +56,7 @@ That sparked a simple idea: **What if FFmpeg itself became a complete graphical 
 
 ## 📦 Download & Install
 
-Grab prebuilt packages for **Windows** and **Linux** from the [**Releases Page**](https://://github.comAlsawagh8/ffmpeg-studio/releases/latest):
+Grab prebuilt packages for **Windows** and **Linux** from the [**Releases Page**](https://github.comffmpeg-studio/releases/latest):
 
 | Platform | Package | Notes |
 | :--- | :--- | :--- |

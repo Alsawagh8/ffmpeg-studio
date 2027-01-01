@@ -940,21 +940,13 @@ fn preset_options_for_mode(mode: &PresetMode) -> Vec<&'static str> {
             ( t("balanced (متوازن)", "balanced (Balanced)", "balanced（均衡）", "balanced（均衡）") ),
             ( t("quality (أعلى جودة)", "quality (Best Quality)", "quality（最高质量）", "quality（最高品質）") ),
         ],
-        PresetMode::CpuUsed | PresetMode::QsvPreset => vec![
-            ( t("افتراضي", "Default", "默认", "預設") ).into(),
-            "1 (أعلى جودة / أبطأ)".into(),
-            "2".into(),
-            "4 (متوازن)".into(),
-            "6".into(),
-            "7 (الأسرع)".into(),
-        ],
-        PresetMode::VaapiCompression => vec![
-            ( t("افتراضي", "Default", "默认", "預設") ).into(),
-            "1 (أعلى جودة / أبطأ)".into(),
-            "2".into(),
-            "4 (متوازن)".into(),
-            "6".into(),
-            "7 (الأسرع)".into(),
+        PresetMode::CpuUsed | PresetMode::QsvPreset | PresetMode::VaapiCompression => vec![
+            ( t("افتراضي", "Default", "默认", "預設") ),
+            ( t("1 (أعلى جودة / أبطأ)", "1 (Best Quality / Slowest)", "1（最高质量 / 最慢）", "1（最高品質 / 最慢）") ),
+            "2",
+            ( t("4 (متوازن)", "4 (Balanced)", "4（均衡）", "4（均衡）") ),
+            "6",
+            ( t("7 (الأسرع)", "7 (Fastest)", "7（最快）", "7（最快）") ),
         ],
         PresetMode::Rav1eSpeed => vec![
             ( t("افتراضي", "Default", "默认", "預設") ),
@@ -1716,8 +1708,8 @@ fn build_quick_presets_box(vf_entry: &Entry, pix_dd: &DropDown) -> Box {
             t("مساحة ألوان 4K UHD (BT.2020) -> colorspace=all=bt2020:iall=bt709:fast=1", "4K UHD Color Space (BT.2020) -> colorspace=all=bt2020:iall=bt709:fast=1", "4K UHD 色彩空间 (BT.2020) -> colorspace=all=bt2020:iall=bt709:fast=1", "4K UHD 色彩空間 (BT.2020) -> colorspace=all=bt2020:iall=bt709:fast=1"),
             t("تحويل دقيق إلى BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv", "Precision BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv", "精准 BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv", "精準 BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv"),
             t("تحويل إلى HDR10 القياسي (BT.2020 PQ الافتراضي) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100", "HDR10 Standard (BT.2020 PQ Default) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100", "HDR10 标准 (BT.2020 PQ 默认) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100", "HDR10 標準 (BT.2020 PQ 預設) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100"),
-            t("تحويل HDR إلى SDR طبيعي -> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete", "HDR to Natural SDR (Tonemap Hable) -> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete", "HDR 转自然 SDR（Hable 色调映射）-> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete", "HDR 轉自然 SDR（Hable 色調映射）-> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete"),
-            t("تحويل HDR إلى SDR عبر كرت الشاشة (Vulkan libplacebo) -> libplacebo=tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:apply_dolbyvision=0,sidedata=mode=delete", "HDR to SDR GPU Tone Mapping (Vulkan libplacebo) -> libplacebo=tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:apply_dolbyvision=0,sidedata=mode=delete", "HDR 转 SDR GPU 色调映射（Vulkan libplacebo）-> libplacebo=tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:apply_dolbyvision=0,sidedata=mode=delete", "HDR 轉 SDR GPU 色調映射（Vulkan libplacebo）-> libplacebo=tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:apply_dolbyvision=0,sidedata=mode=delete"),
+            t("تحويل HDR10 إلى SDR (ملفات HDR العادية بدون Dolby Vision) -> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv:c=left,sidedata=mode=delete", "HDR10 to SDR (Standard HDR without Dolby Vision) -> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv:c=left,sidedata=mode=delete", "HDR10 转 SDR（标准 HDR，不含 Dolby Vision）-> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv:c=left,sidedata=mode=delete", "HDR10 轉 SDR（標準 HDR，不含 Dolby Vision）-> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv:c=left,sidedata=mode=delete"),
+            t("تحويل Dolby Vision و HDR إلى SDR القياسي (كرت الشاشة - الأفضل والأشمل) -> libplacebo=tonemapping=bt.2390:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:chroma_location=left:apply_dolbyvision=0,sidedata=mode=delete", "Dolby Vision & HDR to Natural SDR (GPU libplacebo - Best & All-in-One) -> libplacebo=tonemapping=bt.2390:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:chroma_location=left:apply_dolbyvision=0,sidedata=mode=delete", "Dolby Vision 与 HDR 转自然 SDR（GPU libplacebo - 最佳通用）-> libplacebo=tonemapping=bt.2390:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:chroma_location=left:apply_dolbyvision=0,sidedata=mode=delete", "Dolby Vision 與 HDR 轉自然 SDR（GPU libplacebo - 最佳通用）-> libplacebo=tonemapping=bt.2390:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:chroma_location=left:apply_dolbyvision=0,sidedata=mode=delete"),
             t("نطاق لوني كامل (Full Range) -> scale=in_range=limited:out_range=full", "Full Color Range (0-255) -> scale=in_range=limited:out_range=full", "完整色域范围 (0-255) -> scale=in_range=limited:out_range=full", "完整色域範圍 (0-255) -> scale=in_range=limited:out_range=full"),
             t("زيادة تشبع الألوان والتباين -> eq=contrast=1.08:saturation=1.20:brightness=0.02", "Boost Saturation & Contrast -> eq=contrast=1.08:saturation=1.20:brightness=0.02", "增强饱和度与对比度 -> eq=contrast=1.08:saturation=1.20:brightness=0.02", "增強饱和度與對比 -> eq=contrast=1.08:saturation=1.20:brightness=0.02"),
             t("تعميق الأسود (Cinema Look) -> eq=gamma=0.95:contrast=1.12:saturation=1.15", "Deep Blacks (Cinema Look) -> eq=gamma=0.95:contrast=1.12:saturation=1.15", "深邃黑位（电影质感）-> eq=gamma=0.95:contrast=1.12:saturation=1.15", "深邃黑位（電影質感）-> eq=gamma=0.95:contrast=1.12:saturation=1.15"),
@@ -1983,7 +1975,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.6.8")
+        .title("FFmpeg Studio v0.6.9")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -2031,7 +2023,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.6.8")
+                .version("0.6.9")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .translator_credits("简体中文 / 繁體中文: Cheungyung Ngai (cheungyungngai@gmail.com)\nالعربية: Alsawagh8")
@@ -3568,7 +3560,17 @@ fn build_ui(app: &adw::Application) {
             let vaapi_zero_copy = cfg!(target_os = "linux") && vc_pre.ends_with("_vaapi") && no_cpu_vf && !want_10bit_pre && !is_source_10bit(&input) && hw_ch_pre == 0 && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
             let nvenc_zero_copy = vc_pre.ends_with("_nvenc") && no_cpu_vf && can_hw_decode_source(&input) && !eg.contains("-hwaccel");
             if cfg!(target_os = "linux") && vc_pre.ends_with("_vaapi") && !eg.contains("-vaapi_device") {
-                args.extend(["-vaapi_device".to_string(), detect_best_discrete_vaapi_device()]);
+                let va_dev = detect_best_discrete_vaapi_device();
+                if has_vulkan_gpu_filter(&vf_pre_text) && !eg.contains("-init_hw_device") {
+                    let vk_dev = detect_best_vulkan_device();
+                    args.extend([
+                        "-init_hw_device".to_string(), format!("vulkan=vk:{}", vk_dev),
+                        "-init_hw_device".to_string(), format!("vaapi=va:{}", va_dev),
+                        "-filter_hw_device".to_string(), "va".to_string(),
+                    ]);
+                } else {
+                    args.extend(["-vaapi_device".to_string(), va_dev]);
+                }
             }
             if is_vk_enc && !eg.contains("-init_hw_device") {
                 let vk_dev = detect_best_vulkan_device();
@@ -3580,7 +3582,7 @@ fn build_ui(app: &adw::Application) {
                 }
             } else if vaapi_zero_copy {
                 args.extend(["-hwaccel".to_string(), "vaapi".to_string(), "-hwaccel_output_format".to_string(), "vaapi".to_string()]);
-            } else if cfg!(target_os = "linux") && vc_pre.ends_with("_vaapi") && can_hw_decode_source(&input) && !eg.contains("-hwaccel") {
+            } else if cfg!(target_os = "linux") && vc_pre.ends_with("_vaapi") && can_hw_decode_source(&input) && !eg.contains("-hwaccel") && !vf_en.text().contains("tonemap") && !vf_en.text().contains("libplacebo") {
                 let va_out = if is_source_10bit(&input) { "p010le" } else { "nv12" };
                 args.extend(["-hwaccel".to_string(), "vaapi".to_string(), "-hwaccel_output_format".to_string(), va_out.to_string()]);
             } else if nvenc_zero_copy {
@@ -3592,7 +3594,7 @@ fn build_ui(app: &adw::Application) {
                     "-init_hw_device".to_string(), format!("vaapi=va:{}", detect_intel_vaapi_device()),
                     "-init_hw_device".to_string(), "qsv=hw@va".to_string(),
                 ]);
-                if can_hw_decode_source(&input) && !eg.contains("-hwaccel") {
+                if can_hw_decode_source(&input) && !eg.contains("-hwaccel") && !vf_en.text().contains("tonemap") && !vf_en.text().contains("libplacebo") {
                     let qsv_out = if is_source_10bit(&input) { "p010le" } else { "nv12" };
                     args.extend(["-hwaccel".to_string(), "qsv".to_string(), "-hwaccel_output_format".to_string(), qsv_out.to_string()]);
                 }
@@ -3806,15 +3808,8 @@ fn build_ui(app: &adw::Application) {
                                 }
                                 let mut full_chain: Vec<String> = Vec::new();
                                 if is_placebo {
-                                    let up_fmt = if is_source_10bit(&input) || want_10bit { "format=p010le,hwupload" } else { "format=nv12,hwupload" };
-                                    full_chain.push(up_fmt.to_string());
-                                    for item in existing_parts.iter_mut() {
-                                        if let Some(pos) = item.find("libplacebo=") {
-                                            let end = item[pos..].find(',').map(|i| pos + i).unwrap_or(item.len());
-                                            item.insert_str(end, &format!(":format={}", out_pf));
-                                        }
-                                    }
                                     full_chain.extend(existing_parts);
+                                    full_chain.push(format!("format={},hwupload", out_pf));
                                 } else {
                                     let up_fmt = if is_source_10bit(&input) || want_10bit { "format=p010le,hwupload" } else { "format=nv12,hwupload" };
                                     full_chain.push(up_fmt.to_string());
@@ -3834,7 +3829,8 @@ fn build_ui(app: &adw::Application) {
                             if !ev_en.text().contains("-async_depth") {
                                 args.extend(["-async_depth".into(), "4".into()]);
                             }
-                            if vaapi_zero_copy && hw_ch == 0 && !want_10bit {
+                            let vaapi_has_tonemap = vf_en.text().contains("tonemap") || vf_en.text().contains("libplacebo");
+                            if (vaapi_zero_copy && hw_ch == 0 && !want_10bit) || vaapi_has_tonemap {
                                 merge_vf_chain(&mut args, None);
                             } else {
                                 let vaapi_fmt = if hw_ch == 1 { "format=y210,hwupload" } else if hw_ch == 2 { "format=yuv444p,hwupload" } else if want_10bit { "format=p010le,hwupload" } else if px_d.selected() == 0 { "format=nv12,hwupload" } else { "hwupload" };
@@ -3961,6 +3957,7 @@ fn build_ui(app: &adw::Application) {
                             "-colorspace".into(), "bt709".into(),
                             "-color_primaries".into(), "bt709".into(),
                             "-color_trc".into(), "bt709".into(),
+                            "-chroma_sample_location".into(), "left".into(),
                         ]);
                         if !ev.contains("-bsf:v") {
                             if vc.contains("av1") {

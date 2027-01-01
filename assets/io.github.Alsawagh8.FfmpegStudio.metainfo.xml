@@ -29,6 +29,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.6.9" date="2027-01-01">
+      <description>
+        <p>v0.6.9 updates HDR-to-SDR tone mapping to ITU BT.2390 with left chroma location, fixes GPU filter pipelines across VAAPI/QSV/AMF/Vulkan, and localizes QSV/VAAPI speed presets in all UI languages.</p>
+      </description>
+    </release>
     <release version="0.6.8" date="2027-01-01">
       <description>
         <p>v0.6.8 builds custom MSYS2 UCRT64 FFmpeg with libdovi, libplacebo, and Whisper support for Windows (cached for fast future builds).</p>

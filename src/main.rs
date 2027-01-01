@@ -1709,7 +1709,7 @@ fn build_quick_presets_box(vf_entry: &Entry, pix_dd: &DropDown) -> Box {
             t("تحويل دقيق إلى BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv", "Precision BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv", "精准 BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv", "精準 BT.2020 10-bit (zscale) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv"),
             t("تحويل إلى HDR10 القياسي (BT.2020 PQ الافتراضي) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100", "HDR10 Standard (BT.2020 PQ Default) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100", "HDR10 标准 (BT.2020 PQ 默认) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100", "HDR10 標準 (BT.2020 PQ 預設) -> zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100"),
             t("تحويل HDR10 إلى SDR (ملفات HDR العادية بدون Dolby Vision) -> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv:c=left,sidedata=mode=delete", "HDR10 to SDR (Standard HDR without Dolby Vision) -> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv:c=left,sidedata=mode=delete", "HDR10 转 SDR（标准 HDR，不含 Dolby Vision）-> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv:c=left,sidedata=mode=delete", "HDR10 轉 SDR（標準 HDR，不含 Dolby Vision）-> zscale=pin=bt2020:min=bt2020nc:tin=smpte2084:t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv:c=left,sidedata=mode=delete"),
-            t("تحويل Dolby Vision و HDR إلى SDR القياسي (كرت الشاشة - الأفضل والأشمل) -> libplacebo=tonemapping=bt.2390:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:chroma_location=left:apply_dolbyvision=0,sidedata=mode=delete", "Dolby Vision & HDR to Natural SDR (GPU libplacebo - Best & All-in-One) -> libplacebo=tonemapping=bt.2390:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:chroma_location=left:apply_dolbyvision=0,sidedata=mode=delete", "Dolby Vision 与 HDR 转自然 SDR（GPU libplacebo - 最佳通用）-> libplacebo=tonemapping=bt.2390:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:chroma_location=left:apply_dolbyvision=0,sidedata=mode=delete", "Dolby Vision 與 HDR 轉自然 SDR（GPU libplacebo - 最佳通用）-> libplacebo=tonemapping=bt.2390:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:chroma_location=left:apply_dolbyvision=0,sidedata=mode=delete"),
+            t("تحويل Dolby Vision و HDR إلى SDR القياسي (كرت الشاشة - الأفضل والأشمل) -> libplacebo=tonemapping=spline:peak_detect=1:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:chroma_location=left:apply_dolbyvision=0,sidedata=mode=delete", "Dolby Vision & HDR to Natural SDR (GPU libplacebo - Best & All-in-One) -> libplacebo=tonemapping=spline:peak_detect=1:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:chroma_location=left:apply_dolbyvision=0,sidedata=mode=delete", "Dolby Vision 与 HDR 转自然 SDR（GPU libplacebo - 最佳通用）-> libplacebo=tonemapping=spline:peak_detect=1:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:chroma_location=left:apply_dolbyvision=0,sidedata=mode=delete", "Dolby Vision 與 HDR 轉自然 SDR（GPU libplacebo - 最佳通用）-> libplacebo=tonemapping=spline:peak_detect=1:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:chroma_location=left:apply_dolbyvision=0,sidedata=mode=delete"),
             t("نطاق لوني كامل (Full Range) -> scale=in_range=limited:out_range=full", "Full Color Range (0-255) -> scale=in_range=limited:out_range=full", "完整色域范围 (0-255) -> scale=in_range=limited:out_range=full", "完整色域範圍 (0-255) -> scale=in_range=limited:out_range=full"),
             t("زيادة تشبع الألوان والتباين -> eq=contrast=1.08:saturation=1.20:brightness=0.02", "Boost Saturation & Contrast -> eq=contrast=1.08:saturation=1.20:brightness=0.02", "增强饱和度与对比度 -> eq=contrast=1.08:saturation=1.20:brightness=0.02", "增強饱和度與對比 -> eq=contrast=1.08:saturation=1.20:brightness=0.02"),
             t("تعميق الأسود (Cinema Look) -> eq=gamma=0.95:contrast=1.12:saturation=1.15", "Deep Blacks (Cinema Look) -> eq=gamma=0.95:contrast=1.12:saturation=1.15", "深邃黑位（电影质感）-> eq=gamma=0.95:contrast=1.12:saturation=1.15", "深邃黑位（電影質感）-> eq=gamma=0.95:contrast=1.12:saturation=1.15"),
@@ -1975,7 +1975,7 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("FFmpeg Studio v0.6.9")
+        .title("FFmpeg Studio v0.7.0")
         .default_width(780)
         .default_height(600)
         .width_request(360)
@@ -2023,7 +2023,7 @@ fn build_ui(app: &adw::Application) {
                 .modal(true)
                 .application_name("FFmpeg Studio")
                 .application_icon("io.github.Alsawagh8.FfmpegStudio")
-                .version("0.6.9")
+                .version("0.7.0")
                 .developer_name("Alsawagh8")
                 .developers(vec!["Alsawagh8 https://github.com/Alsawagh8/ffmpeg-studio".to_string()])
                 .translator_credits("简体中文 / 繁體中文: Cheungyung Ngai (cheungyungngai@gmail.com)\nالعربية: Alsawagh8")
@@ -3958,12 +3958,13 @@ fn build_ui(app: &adw::Application) {
                             "-color_primaries".into(), "bt709".into(),
                             "-color_trc".into(), "bt709".into(),
                             "-chroma_sample_location".into(), "left".into(),
+                            "-map_metadata:s:v".into(), "-1".into(),
                         ]);
                         if !ev.contains("-bsf:v") {
                             if vc.contains("av1") {
                                 args.extend([
                                     "-bsf:v".into(),
-                                    "av1_metadata=color_primaries=1:transfer_characteristics=1:matrix_coefficients=1".into(),
+                                    "av1_metadata=color_primaries=1:transfer_characteristics=1:matrix_coefficients=1,filter_units=remove_types=5".into(),
                                 ]);
 
                             }
